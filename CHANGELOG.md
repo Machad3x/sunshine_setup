@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.2] - 2026-12-21
+
+### Fixed
+- The Flatpak virtual-monitor prep-cmd never ran: it passed bare `--env=VAR` flags, which `flatpak-spawn` rejects ("Invalid env format"), so Sunshine aborted the app launch. The Flatpak prep-cmd is now wrapped in `sh -c` and expands `SUNSHINE_CLIENT_{WIDTH,HEIGHT,FPS}` — which Sunshine sets in the prep-cmd environment per client — into explicit `--env=VAR=VALUE` arguments inside the sandbox, the only form `flatpak-spawn` forwards to the host; unset variables expand to empty values and the hooks fall back to their 1920x1080@60 defaults.
+- Prep-cmd paths are no longer quoted with `printf %q`: Sunshine tokenizes prep-cmds with Boost.Process `build_args()`, which splits on spaces outside double quotes and does not understand backslash escapes, so a `$HOME` containing spaces broke the generated command. Paths are now double-quoted (single-quoted inside the `sh -c` wrapper), which both tokenizers accept.
+- The test `flatpak-spawn` doubles reject `--env` without a value like the real tool, and the lifecycle tests execute the generated prep-cmds through a faithful `build_args()` reimplementation (`tests/boost-args.sh`) under a `$HOME` containing spaces, so regressions in either quoting layer now fail the suite instead of being masked by `bash -c` in the tests.
+
 ## [3.4.1] - 2026-11-05
 
 ### Changed
