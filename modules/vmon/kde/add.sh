@@ -79,18 +79,29 @@ setup_vmon_kde() {
   fi
   command -v restorecon >/dev/null && restorecon "$BIN_DIR/sunshine-vmon-common.sh" "$BIN_DIR/sunshine-start-vmon" "$BIN_DIR/sunshine-stop-vmon" || true
 
-  local DO UNDO start_script_q stop_script_q
-  printf -v start_script_q '%q' "$BIN_DIR/sunshine-start-vmon"
-  printf -v stop_script_q '%q' "$BIN_DIR/sunshine-stop-vmon"
+  local DO UNDO
+  # Sunshine runs prep-cmds through Boost.Process, which splits the command on
+  # spaces outside double quotes (no shell, no backslash escapes), so paths are
+  # wrapped in double quotes instead of printf %q.
   if [[ $MODE == flatpak ]]; then
     # Forward only the client geometry. The hook resolves WAYLAND_DISPLAY,
     # XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS at runtime so a reboot or a
     # session restart does not leave stale values in apps.json.
-    DO="flatpak-spawn --host --env=SUNSHINE_VMON_MODE=flatpak --env=SUNSHINE_CLIENT_WIDTH --env=SUNSHINE_CLIENT_HEIGHT --env=SUNSHINE_CLIENT_FPS $start_script_q"
-    UNDO="flatpak-spawn --host $stop_script_q"
+    #
+    # flatpak-spawn only forwards explicit --env=VAR=VALUE pairs (a bare
+    # --env=VAR is rejected) and the host command does not inherit the sandbox
+    # environment, so the geometry is expanded inside the sandbox: Sunshine
+    # sets SUNSHINE_CLIENT_{WIDTH,HEIGHT,FPS} in the prep-cmd environment and
+    # the sh -c wrapper turns them into --env=VAR=VALUE arguments. Unset
+    # variables expand to empty values and the hook falls back to its
+    # 1920x1080@60 defaults. The hook path uses single quotes for the sandbox
+    # shell; the outer double quotes keep the whole command a single
+    # Boost.Process token when $HOME contains spaces.
+    DO="sh -c \"flatpak-spawn --host --env=SUNSHINE_VMON_MODE=flatpak --env=SUNSHINE_CLIENT_WIDTH=\${SUNSHINE_CLIENT_WIDTH} --env=SUNSHINE_CLIENT_HEIGHT=\${SUNSHINE_CLIENT_HEIGHT} --env=SUNSHINE_CLIENT_FPS=\${SUNSHINE_CLIENT_FPS} '$BIN_DIR/sunshine-start-vmon'\""
+    UNDO="flatpak-spawn --host \"$BIN_DIR/sunshine-stop-vmon\""
   else
-    DO="env SUNSHINE_VMON_MODE=native $start_script_q"
-    UNDO="$stop_script_q"
+    DO="env SUNSHINE_VMON_MODE=native \"$BIN_DIR/sunshine-start-vmon\""
+    UNDO="\"$BIN_DIR/sunshine-stop-vmon\""
   fi
 
   vmon_write_app "$APP_CONF" "Virtual Monitor" "$DO" "$UNDO" || return 1

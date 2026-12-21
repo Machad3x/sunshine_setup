@@ -5,7 +5,11 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
 
-export HOME="$TMP/home"
+source "$ROOT/tests/boost-args.sh"
+
+# A $HOME containing spaces is deliberate: it must survive the whole
+# prep-cmd round trip (Boost.Process tokenization plus the sandbox shell).
+export HOME="$TMP/home with spaces"
 export XDG_RUNTIME_DIR="$TMP/runtime"
 export FLATPAK_ID=dev.lizardbyte.app.Sunshine
 export HYPR_MOCK_STATE="$TMP/monitors.json"
@@ -102,7 +106,13 @@ set -euo pipefail
 while (($#)); do
   case $1 in
     --host) shift ;;
-    --env=*) export "${1#--env=}"; shift ;;
+    --env=*)
+      # The real flatpak-spawn rejects --env without a VALUE part
+      # ("Invalid env format"), so the mock must do the same.
+      kv=${1#--env=}
+      [[ $kv == *=* ]] || { echo "flatpak-spawn: Invalid env format: $1" >&2; exit 1; }
+      export "$kv"
+      shift ;;
     *) break ;;
   esac
 done
@@ -274,12 +284,17 @@ setup_vmon_hyprland >/dev/null
 [[ $(stat -c '%a' "$FLATPAK_APPS") == 644 ]] || { echo "Flatpak apps.json permissions were not preserved on add" >&2; exit 1; }
 DO_CMD=$(jq -r '.apps[] | select(.name == "Virtual Monitor (Hyprland)") | .["prep-cmd"][0].do' "$FLATPAK_APPS")
 UNDO_CMD=$(jq -r '.apps[] | select(.name == "Virtual Monitor (Hyprland)") | .["prep-cmd"][0].undo' "$FLATPAK_APPS")
-[[ $DO_CMD == flatpak-spawn\ --host* ]] || { echo "Flatpak host hook was not generated" >&2; exit 1; }
-SUNSHINE_CLIENT_WIDTH=1600 SUNSHINE_CLIENT_HEIGHT=900 SUNSHINE_CLIENT_FPS=120 bash -c "$DO_CMD"
+[[ $DO_CMD == 'sh -c "flatpak-spawn --host'* ]] || { echo "Flatpak host hook was not generated" >&2; exit 1; }
+# Run the prep-cmd the way Sunshine does: Boost.Process tokenizes the string
+# without a shell, so a bare --env=VAR or a %q-quoted path with spaces breaks
+# right here.
+mapfile -t DO_ARGV < <(build_args "$DO_CMD")
+SUNSHINE_CLIENT_WIDTH=1600 SUNSHINE_CLIENT_HEIGHT=900 SUNSHINE_CLIENT_FPS=120 "${DO_ARGV[@]}"
 grep -q '1600x900@120' "$HYPR_MOCK_CALLS" || { echo "Flatpak client mode was not passed to host" >&2; exit 1; }
 [[ $(<"$HYPR_MOCK_ENV") == 'wayland test display' ]] \
   || { echo "Flatpak command environment was not preserved" >&2; exit 1; }
-bash -c "$UNDO_CMD"
+mapfile -t UNDO_ARGV < <(build_args "$UNDO_CMD")
+"${UNDO_ARGV[@]}"
 jq -e 'length == 0' "$HYPR_MOCK_STATE" >/dev/null
 remove_vmon_hyprland >/dev/null
 grep -q '^capture = wayland$' "$FLATPAK_CONF" || { echo "Flatpak capture setting was not restored" >&2; exit 1; }

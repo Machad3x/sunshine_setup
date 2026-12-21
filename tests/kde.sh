@@ -5,14 +5,19 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
 
+source "$ROOT/tests/boost-args.sh"
+
 fail() {
   echo "FAIL: $*" >&2
   exit 1
 }
 
-export HOME="$TMP/home"
+# A $HOME containing spaces is deliberate: it must survive the whole
+# prep-cmd round trip (Boost.Process tokenization plus the sandbox shell).
+export HOME="$TMP/home with spaces"
 export XDG_RUNTIME_DIR="$TMP/runtime"
 export KD_STATE="$TMP/kscreen.json"
+export KD_CALLS="$TMP/kscreen-calls.log"
 export PATH="$TMP/bin:$PATH"
 export FLATPAK_ID=dev.lizardbyte.app.Sunshine
 
@@ -20,6 +25,7 @@ mkdir -p "$HOME/.config/sunshine" \
   "$HOME/.var/app/$FLATPAK_ID/config/sunshine" \
   "$TMP/bin" "$XDG_RUNTIME_DIR"
 printf '[{"name":"DP-1","enabled":true,"connected":true}]\n' > "$KD_STATE"
+: > "$KD_CALLS"
 
 cat > "$TMP/bin/kscreen-doctor" <<'MOCK'
 #!/usr/bin/env bash
@@ -31,6 +37,7 @@ if [[ ${1:-} == --json ]]; then
 fi
 arg=${1:-}
 if [[ $arg == output.*.addCustomMode.* ]]; then
+  printf '%s\n' "$arg" >> "$KD_CALLS"
   exit 0
 fi
 if [[ $arg =~ ^output\.(.+)\.enable$ ]]; then
@@ -71,7 +78,13 @@ set -euo pipefail
 while (($#)); do
   case $1 in
     --host) shift ;;
-    --env=*) export "${1#--env=}"; shift ;;
+    --env=*)
+      # The real flatpak-spawn rejects --env without a VALUE part
+      # ("Invalid env format"), so the mock must do the same.
+      kv=${1#--env=}
+      [[ $kv == *=* ]] || { echo "flatpak-spawn: Invalid env format: $1" >&2; exit 1; }
+      export "$kv"
+      shift ;;
     *) break ;;
   esac
 done
@@ -137,16 +150,23 @@ grep -q '^ExecStopPost="' "$HOME/.config/systemd/user/$UNIT.d/vmon.conf" \
 
 DO_CMD=$(jq -r '.apps[] | select(.name == "Virtual Monitor") | .["prep-cmd"][0].do' "$APP_CONF")
 UNDO_CMD=$(jq -r '.apps[] | select(.name == "Virtual Monitor") | .["prep-cmd"][0].undo' "$APP_CONF")
-[[ $DO_CMD == flatpak-spawn\ --host* ]] || fail "Flatpak hook was not generated"
+[[ $DO_CMD == 'sh -c "flatpak-spawn --host'* ]] || fail "Flatpak hook was not generated"
 
-SUNSHINE_CLIENT_WIDTH=2560 SUNSHINE_CLIENT_HEIGHT=1440 SUNSHINE_CLIENT_FPS=90 bash -c "$DO_CMD"
+# Run the prep-cmd the way Sunshine does: Boost.Process tokenizes the string
+# without a shell, so a bare --env=VAR or a %q-quoted path with spaces breaks
+# right here.
+mapfile -t DO_ARGV < <(build_args "$DO_CMD")
+SUNSHINE_CLIENT_WIDTH=2560 SUNSHINE_CLIENT_HEIGHT=1440 SUNSHINE_CLIENT_FPS=90 "${DO_ARGV[@]}"
+grep -q '^output.Virtual-sunshine-vmon.addCustomMode.2560.1440.90000.full$' "$KD_CALLS" \
+  || fail "Client geometry was not forwarded to the host"
 grep -q '^output_name = Virtual-sunshine-vmon$' "$CONF" || fail "output_name was not switched"
 jq -e 'any(.[]; .name == "Virtual-sunshine-vmon" and .enabled == true)' "$KD_STATE" >/dev/null \
   || fail "virtual output was not enabled"
 jq -e 'any(.[]; .name == "DP-1" and .enabled == false)' "$KD_STATE" >/dev/null \
   || fail "physical output was not disabled"
 
-bash -c "$UNDO_CMD"
+mapfile -t UNDO_ARGV < <(build_args "$UNDO_CMD")
+"${UNDO_ARGV[@]}"
 grep -q '^output_name = physical-old$' "$CONF" || fail "output_name was not restored"
 jq -e 'any(.[]; .name == "DP-1" and .enabled == true)' "$KD_STATE" >/dev/null \
   || fail "physical output was not restored"

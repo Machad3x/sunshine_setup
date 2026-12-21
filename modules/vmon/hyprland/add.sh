@@ -4,7 +4,6 @@
 
 setup_vmon_hyprland() {
   local conf start_script stop_script runtime_script app_name do_cmd undo_cmd
-  local start_script_q stop_script_q
   app_name="Virtual Monitor (Hyprland)"
 
   if ! command -v hyprctl >/dev/null 2>&1; then
@@ -53,15 +52,23 @@ setup_vmon_hyprland() {
   # Do not bake the session environment (HYPRLAND_INSTANCE_SIGNATURE,
   # WAYLAND_DISPLAY, ...) into apps.json: those values go stale after a reboot
   # or a compositor restart. The installed hooks resolve them at runtime.
-  printf -v start_script_q '%q' "$start_script"
-  printf -v stop_script_q '%q' "$stop_script"
-
+  #
+  # Sunshine runs prep-cmds through Boost.Process, which splits the command on
+  # spaces outside double quotes (no shell, no backslash escapes), so paths are
+  # wrapped in double quotes instead of printf %q.
   if [[ $MODE == flatpak ]]; then
-    do_cmd="flatpak-spawn --host --env=SUNSHINE_CLIENT_WIDTH --env=SUNSHINE_CLIENT_HEIGHT --env=SUNSHINE_CLIENT_FPS $start_script_q"
-    undo_cmd="flatpak-spawn --host $stop_script_q"
+    # flatpak-spawn only forwards explicit --env=VAR=VALUE pairs (a bare
+    # --env=VAR is rejected) and the host command does not inherit the sandbox
+    # environment, so the client geometry is expanded inside the sandbox:
+    # Sunshine sets SUNSHINE_CLIENT_{WIDTH,HEIGHT,FPS} in the prep-cmd
+    # environment and the sh -c wrapper turns them into --env=VAR=VALUE
+    # arguments. Unset variables expand to empty values and the hook falls
+    # back to its 1920x1080@60 defaults.
+    do_cmd="sh -c \"flatpak-spawn --host --env=SUNSHINE_CLIENT_WIDTH=\${SUNSHINE_CLIENT_WIDTH} --env=SUNSHINE_CLIENT_HEIGHT=\${SUNSHINE_CLIENT_HEIGHT} --env=SUNSHINE_CLIENT_FPS=\${SUNSHINE_CLIENT_FPS} '$start_script'\""
+    undo_cmd="flatpak-spawn --host \"$stop_script\""
   else
-    do_cmd="$start_script_q"
-    undo_cmd="$stop_script_q"
+    do_cmd="\"$start_script\""
+    undo_cmd="\"$stop_script\""
   fi
 
   vmon_write_app "$APP_CONF" "$app_name" "$do_cmd" "$undo_cmd" || return 1
