@@ -131,5 +131,9 @@ setup_vmon_kde() {
     In the Sunshine web UI (https://localhost:47990), go to
     Configuration > Audio/Video and set ${bold}Capture Method = KWin Screencast${normal},
     then save and restart Sunshine (systemctl --user restart ${UNIT}).
+
+  ${yellow}Security:${normal} during a stream krfb also serves this display over VNC on all network
+    interfaces (TCP 5905-5909) with a random password, which other users of this PC can
+    read in the process list. krfb has no option to limit it; keep those ports closed.
 MSG
 }
