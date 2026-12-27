@@ -26,6 +26,12 @@ setup_vmon_hyprland() {
     echo "${red}Could not connect to the active Hyprland compositor.${normal}" >&2
     return 1
   fi
+  # The hooks need the Lua API, which Hyprland only offers with a Lua config.
+  if [[ $(hyprctl eval 'assert(hl.monitor)' 2>/dev/null) != ok ]]; then
+    echo "${red}This Hyprland session does not accept 'hyprctl eval' with hl.monitor.${normal}" >&2
+    echo "  The virtual monitor needs Hyprland 0.55 or newer running a Lua config (hyprland.lua)." >&2
+    return 1
+  fi
 
   pick_mode || return 1
   if [[ $MODE == flatpak ]]; then

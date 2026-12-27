@@ -44,6 +44,10 @@ case ${1:-} in
     esac
     ;;
   eval)
+    if [[ -n ${HYPR_MOCK_NO_LUA:-} ]]; then
+      echo "eval is only supported with the lua config manager"
+      exit 0
+    fi
     printf '%s\n' "$2" >> "$HYPR_MOCK_CALLS"
     printf '%s' "${WAYLAND_DISPLAY:-}" > "$HYPR_MOCK_ENV"
     if [[ $2 =~ output[[:space:]]*=[[:space:]]*\"([^\"]+)\" ]]; then
@@ -147,6 +151,10 @@ NATIVE_APPS="$HOME/.config/sunshine/apps.json"
 printf 'capture = x11\noutput_name = old-output\nport = 47990\n' > "$NATIVE_CONF"
 printf '{"env":{},"apps":[]}\n' > "$NATIVE_APPS"
 chmod 644 "$NATIVE_APPS"
+if HYPR_MOCK_NO_LUA=1 setup_vmon_hyprland >/dev/null 2>&1; then
+  echo "Setup accepted a session without the Lua API" >&2; exit 1
+fi
+grep -q '^capture = x11$' "$NATIVE_CONF" || { echo "A refused setup changed the config" >&2; exit 1; }
 setup_vmon_hyprland >/dev/null
 grep -q '^capture = wlr$' "$NATIVE_CONF" || { echo "Native capture config not set" >&2; exit 1; }
 grep -q '^output_name = sunshine-vmon$' "$NATIVE_CONF" || { echo "Native output name not set" >&2; exit 1; }
