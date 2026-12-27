@@ -74,8 +74,10 @@ repair_native_startup() {
     return 1
   }
 
+  # Same set as the upstream packages: setcap replaces, so a shorter list
+  # would strip cap_sys_nice.
   if command -v setcap >/dev/null 2>&1; then
-    sudo setcap cap_sys_admin+p "$bin" 2>/dev/null \
+    sudo setcap cap_sys_admin,cap_sys_nice+p "$bin" 2>/dev/null \
       || echo "  ${yellow}Warning:${normal} setcap failed; KMS capture may not work."
     echo "  ${dim}setcap:${normal}  $(getcap "$bin" 2>/dev/null || echo 'not applied')"
   else
