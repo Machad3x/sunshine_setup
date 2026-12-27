@@ -79,12 +79,18 @@ apps_conf_paths() {
     "$HOME/.var/app/$FLATPAK_ID/config/sunshine/apps.json"
 }
 
+# Sunshine copies its default apps (Desktop, Steam) only when apps.json does
+# not exist, so creating the file here would make the user lose them.
+vmon_require_apps_conf() {
+  [[ -f $APP_CONF ]] && return 0
+  echo "${red}Sunshine has not created $APP_CONF yet. Start Sunshine once, then retry.${normal}" >&2
+  return 1
+}
+
 # Writes (or replaces) a virtual-monitor app entry in an apps.json file.
 # Arguments: conf name do_cmd undo_cmd
 vmon_write_app() {
   local conf=$1 name=$2 do_cmd=$3 undo_cmd=$4 tmp
-  mkdir -p "$(dirname "$conf")"
-  [[ -f $conf ]] || printf '{"env":{},"apps":[]}\n' > "$conf"
   tmp=$(mktemp "${conf}.sunshine-vmon.XXXXXX") || return 1
   TEMP_FILES+=("$tmp")
   if ! jq --arg name "$name" --arg cmd_do "$do_cmd" --arg cmd_undo "$undo_cmd" '

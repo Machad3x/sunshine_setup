@@ -43,6 +43,7 @@ setup_vmon_kde() {
     return 1
   fi
   pick_mode || return 1
+  vmon_require_apps_conf || return 1
 
   if (( IMMUTABLE )); then
     vmon_kde_require_tools || return 1

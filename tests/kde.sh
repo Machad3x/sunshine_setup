@@ -142,6 +142,11 @@ pkg_install() {
 native_installed() { return 1; }
 flatpak_installed() { return 0; }
 
+# Creating apps.json ourselves would cost the user Sunshine's default apps.
+if setup_vmon_kde >/dev/null 2>&1; then fail "setup ran before Sunshine created apps.json"; fi
+[[ ! -e $APP_CONF && ! -e $BIN_DIR ]] || fail "a refused setup left files behind"
+printf '{"env":{},"apps":[{"name":"Desktop"}]}\n' > "$APP_CONF"
+
 # A session started by the hooks of 3.4.2 must be ended by those hooks first.
 OLD_STATE="$XDG_RUNTIME_DIR/sunshine-vmon-$(id -u).state"
 mkdir -p "$OLD_STATE"; touch "$OLD_STATE/config-path"
@@ -159,6 +164,7 @@ setup_vmon_kde >/dev/null
   || fail "sunshine-start-vmon is not mode 755"
 jq -e '.apps | any(.[]; .name == "Virtual Monitor")' "$APP_CONF" >/dev/null \
   || fail "Virtual Monitor app was not written"
+jq -e '.apps | any(.[]; .name == "Desktop")' "$APP_CONF" >/dev/null || fail "an existing app was lost"
 grep -q '^ExecStopPost="' "$HOME/.config/systemd/user/$UNIT.d/vmon.conf" \
   || fail "ExecStopPost path is not quoted"
 

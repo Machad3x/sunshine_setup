@@ -34,6 +34,7 @@ setup_vmon_hyprland() {
   fi
 
   pick_mode || return 1
+  vmon_require_apps_conf || return 1
   if [[ $MODE == flatpak ]]; then
     conf=$(hypr_vmon_flatpak_config)
   else
