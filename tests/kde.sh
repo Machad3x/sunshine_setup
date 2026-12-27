@@ -37,6 +37,12 @@ if [[ ${1:-} == --json ]]; then
 fi
 arg=${1:-}
 if [[ $arg == output.*.addCustomMode.* ]]; then
+  # Plasma before 6.6 rejects the unknown setting with exit code 2.
+  [[ -z ${KD_NO_CUSTOM_MODES:-} ]] || exit 2
+  printf '%s\n' "$arg" >> "$KD_CALLS"
+  exit 0
+fi
+if [[ $arg == output.*.mode.* ]]; then
   printf '%s\n' "$arg" >> "$KD_CALLS"
   exit 0
 fi
@@ -160,6 +166,8 @@ mapfile -t DO_ARGV < <(build_args "$DO_CMD")
 SUNSHINE_CLIENT_WIDTH=2560 SUNSHINE_CLIENT_HEIGHT=1440 SUNSHINE_CLIENT_FPS=90 "${DO_ARGV[@]}"
 grep -q '^output.Virtual-sunshine-vmon.addCustomMode.2560.1440.90000.full$' "$KD_CALLS" \
   || fail "Client geometry was not forwarded to the host"
+grep -Fxq 'output.Virtual-sunshine-vmon.mode.2560x1440@90' "$KD_CALLS" \
+  || fail "the custom mode was added but not selected"
 grep -q '^output_name = Virtual-sunshine-vmon$' "$CONF" || fail "output_name was not switched"
 jq -e 'any(.[]; .name == "Virtual-sunshine-vmon" and .enabled == true)' "$KD_STATE" >/dev/null \
   || fail "virtual output was not enabled"
@@ -172,6 +180,13 @@ grep -q '^output_name = physical-old$' "$CONF" || fail "output_name was not rest
 jq -e 'any(.[]; .name == "DP-1" and .enabled == true)' "$KD_STATE" >/dev/null \
   || fail "physical output was not restored"
 echo "PASS KDE Flatpak virtual-monitor lifecycle"
+
+KD_NO_CUSTOM_MODES=1 SUNSHINE_CLIENT_FPS=90 "$BIN_DIR/sunshine-start-vmon" >/dev/null 2>&1 \
+  || fail "the virtual monitor failed on Plasma without custom modes"
+jq -e 'any(.[]; .name == "DP-1" and .enabled == false)' "$KD_STATE" >/dev/null \
+  || fail "the session did not start on Plasma without custom modes"
+"$BIN_DIR/sunshine-stop-vmon"
+echo "PASS KDE virtual monitor before Plasma 6.6"
 
 # Sunshine accepts a config without an "apps" key; removal must handle it
 # without touching the file or claiming a removal that did not happen.

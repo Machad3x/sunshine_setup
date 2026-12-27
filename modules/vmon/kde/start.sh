@@ -158,7 +158,14 @@ if (( ! found )); then
   exit 1
 fi
 
-kscreen-doctor "output.Virtual-${NAME}.addCustomMode.${WIDTH}.${HEIGHT}.${FPS_MHZ}.full"
+# The output starts at 60 Hz. Other rates need a custom mode, which
+# kscreen-doctor supports since Plasma 6.6; without it, stream at 60 Hz.
+if (( FPS != 60 )); then
+  if ! kscreen-doctor "output.Virtual-${NAME}.addCustomMode.${WIDTH}.${HEIGHT}.${FPS_MHZ}.full" \
+      || ! kscreen-doctor "output.Virtual-${NAME}.mode.${RES}@${FPS}"; then
+    echo "Could not set ${FPS} Hz (needs Plasma 6.6 or newer); the virtual display stays at 60 Hz." >&2
+  fi
+fi
 if ! kscreen-doctor --json > "$OUTPUTS_JSON" \
     || ! jq -e --arg v "Virtual-$NAME" \
       '(.outputs | type == "array") and any(.outputs[];
