@@ -57,3 +57,23 @@ if install_native >"$TMP/out" 2>&1; then fail "a failed .deb download was report
 if grep -q 'Native Sunshine installed' "$TMP/out"; then fail "a failed install printed the success message"; fi
 if called "disable --now $FLATPAK_UNIT"; then fail "a failed native install disabled the Flatpak service"; fi
 echo "PASS failed .deb download aborts the native install"
+
+# The .deb must match the SHA-256 published in the release metadata.
+DEB_NAME=sunshine_1.2-1+ubuntu24.04_amd64.deb
+DEB_SHA=$(printf 'good package' | sha256sum | cut -d' ' -f1)
+curl() {
+  case $* in
+    *api.github.com*) printf '{"tag_name":"v1.2","assets":[{"name":"%s","digest":"sha256:%s"}]}\n' "$DEB_NAME" "$DEB_SHA" ;;
+    *"/$DEB_NAME"*) printf '%s' "$DEB_BODY" > "${!#}" ;;
+    *) return 22 ;;
+  esac
+}
+dpkg-deb() { return 0; }
+: > "$CALLS"
+DEB_BODY='tampered'
+if install_deb ubuntu 24.04 >"$TMP/out" 2>&1; then fail "a .deb with the wrong checksum was accepted"; fi
+if called 'apt-get install'; then fail "a .deb with the wrong checksum reached apt"; fi
+DEB_BODY='good package'
+install_deb ubuntu 24.04 >"$TMP/out" 2>&1 || fail "a valid .deb was rejected: $(<"$TMP/out")"
+called 'apt-get install' || fail "a valid .deb was not installed"
+echo "PASS .deb checksum verification"

@@ -14,10 +14,11 @@ install_deb() {
     echo "Use the Flatpak option instead." >&2
     return 1
   fi
-  local os=$1 first=$2 rel used="" seen=" " url tmp arch version release_json
+  local os=$1 first=$2 rel used="" seen=" " url tmp arch version release_json digest
   local base=https://github.com/LizardByte/Sunshine/releases/latest/download
   arch=$(dpkg --print-architecture)
   command -v curl >/dev/null || pkg_install curl || return 1
+  command -v jq >/dev/null || pkg_install jq || return 1
   tmp=$(mktemp --suffix=.deb) || return 1
   TEMP_FILES+=("$tmp")
   shift
@@ -29,15 +30,7 @@ install_deb() {
     return 1
   fi
 
-  if command -v jq >/dev/null 2>&1; then
-    if ! version=$(printf '%s' "$release_json" | jq -er '.tag_name // empty' | sed 's/^v//'); then
-      version=""
-    fi
-  else
-    # First "tag_name": "..." line, with any leading v stripped (no PCRE needed).
-    version=$(printf '%s' "$release_json" \
-      | sed -nE '/"tag_name"[[:space:]]*:/ { s/.*"tag_name"[[:space:]]*:[[:space:]]*"v?([^"]*)".*/\1/; p; q; }')
-  fi
+  version=$(jq -r '.tag_name // empty | ltrimstr("v")' <<<"$release_json") || version=""
 
   if [[ -z $version ]]; then
     rm -f "$tmp"
@@ -67,6 +60,16 @@ install_deb() {
     echo "  ${yellow}Could not determine your release; using the '$used' build.${normal} If dependencies fail, use the Flatpak option."
   elif [[ $used != "$first" ]]; then
     echo "  ${yellow}No .deb for your release; using the '$used' build.${normal} If dependencies fail, use the Flatpak option."
+  fi
+
+  # GitHub publishes a SHA-256 per release asset; the package runs as root.
+  digest=$(jq -r --arg name "${url##*/}" '.assets[]? | select(.name == $name) | .digest // empty' <<<"$release_json") || digest=""
+  if [[ $digest != sha256:* ]]; then
+    echo "  ${yellow}Warning:${normal} GitHub published no SHA-256 for this package; it was not verified." >&2
+  elif [[ $(sha256sum < "$tmp") != "${digest#sha256:}  -" ]]; then
+    rm -f "$tmp"
+    echo "${red}The downloaded .deb does not match the SHA-256 published by GitHub; not installing it.${normal}" >&2
+    return 1
   fi
 
   if ! dpkg-deb --info "$tmp" >/dev/null 2>&1; then
