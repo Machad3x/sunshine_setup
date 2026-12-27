@@ -1,5 +1,33 @@
 # Changelog
 
+## [Unreleased]
+
+Run `vmon` again to update the installed virtual-monitor hooks.
+
+### Fixed
+- Installing from the menu now enables and starts the service; a stale "not installed" cache made it skip that step.
+- A failed `.deb` download no longer disables a working Flatpak or reports success.
+- Hyprland: physical displays are restored after Sunshine crashes. The session counter that kept them off is gone, and an `ExecStopPost` hook restores them right away.
+- KDE: the virtual monitor works on Plasma before 6.6 (at 60 Hz), the client frame rate is really selected on newer versions, and the first start after a crash no longer fails.
+- KDE: applying a keyboard layout keeps the other layouts and variants, and `kxkbrc` is detected through its real `Use` key.
+- The layout picker uses valid XKB names for Swedish, Japanese, Korean and Chinese.
+- The UI locale of a never-started Flatpak goes to the Flatpak config; `keyboard-apply` never prompts.
+- Native and Flatpak units with the same name no longer hide each other.
+- `repair` keeps `cap_sys_nice`, no longer records SSH session values, and no longer doubles the 5-second startup delay.
+- The Error 503 fix is refused on Plasma 6.8+, where KWin ignores it, and explains its security cost elsewhere.
+- A disabled `ufw` is no longer reported as active; IPv6 CIDRs ending in a single colon are rejected.
+- Setting up a virtual monitor before Sunshine's first start no longer costs the user the default apps.
+
+### Added
+- `cleanup` command, which reverts everything this script configured.
+- SHA-256 verification of the downloaded `.deb`.
+- Hyprland setup checks that the Lua API is available.
+- Plain output without color codes for pipes and `NO_COLOR`.
+
+### Changed
+- KDE hooks no longer rewrite `output_name`: Sunshine only reads it at startup.
+- KDE setup asks for sudo only when a tool is missing, and warns that krfb listens on the network.
+
 ## [3.4.2] - 2026-12-21
 
 ### Fixed

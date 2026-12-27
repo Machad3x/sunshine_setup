@@ -31,10 +31,10 @@ Portado e aprimorado a partir das receitas `setup-sunshine` e scripts de automa�
   - Os hooks de ciclo de vida dos dois backends são mantidos como scripts independentes (instalados em `~/.local/bin`) e desfazem um monitor/saída recém-criado caso a inicialização falhe.
   - Ambos ajustam resolução e taxa de quadros conforme o cliente (SUNSHINE_CLIENT_WIDTH / HEIGHT / FPS) quando o app de monitor virtual do Sunshine é iniciado; o backend Hyprland configura a captura `wlr`.
 - **Correções e Ferramentas de Manutenção**:
-  - **Correção do Erro 503**: Adiciona `KWIN_WAYLAND_NO_PERMISSION_CHECKS=1` em um arquivo dedicado; `503-reset` remove a configuração.
+  - **Correção do Erro 503**: Adiciona `KWIN_WAYLAND_NO_PERMISSION_CHECKS=1` em um arquivo dedicado; `503-reset` remove a configuração. Funciona somente até o Plasma 6.7 (o KWin 6.8 removeu a variável) e desliga as verificações de permissão do KWin para **todos** os apps da sessão; por isso, atualize o Sunshine primeiro.
   - **Configuração de Firewall**: Detecta `firewalld` ou `ufw` e libera as portas necessárias para streaming e mDNS, com opção de restringir a um CIDR IPv4/IPv6.
   - **Idioma do Teclado**: O Sunshine não tem configuração de layout de teclado — os caracteres digitados por um cliente seguem o layout de teclado da sessão do host, e `locale` apenas traduz a interface web. O menu Teclado detecta o layout configurado (`kxkbrc` do KDE, GNOME, `/etc/default/keyboard`, `/etc/vconsole.conf`, Hyprland), avisa quando a sessão usa um layout diferente (a causa clássica de "o teclado fica sempre em inglês"), corrige isso no KDE Plasma e sincroniza o `locale` do Sunshine (ou permite escolher cada um manualmente).
-  - **Desinstalação Limpa**: Remove scripts do monitor virtual, hooks de pós-execução do systemd e configurações da aplicação Sunshine.
+  - **Limpeza**: `cleanup` remove o monitor virtual, a configuração do Erro 503 e os drop-ins do systemd criados por este script. O Sunshine e suas configurações são mantidos.
 
 ---
 
@@ -61,7 +61,7 @@ O instalador lê `/etc/os-release`: prioriza o `ID` exato da distribuição; se 
 - **Pacotes Necessários**:
   - `jq`
 - **KDE**: `krfb-virtualmonitor` (pacote `krfb`) e `kscreen-doctor` (pacote `libkscreen` no Fedora/Arch, `libkscreen-bin` no Debian/Ubuntu).
-- **Hyprland**: `hyprctl` (fornecido pelo Hyprland — a API atual `hyprctl eval` / `hl.monitor` é obrigatória, presente nas versões recentes do compositor) e `flock` (pacote `util-linux`); execute a configuração dentro de uma sessão Hyprland ativa.
+- **Hyprland**: `hyprctl` (fornecido pelo Hyprland — a API atual `hyprctl eval` / `hl.monitor` é obrigatória: Hyprland 0.55 ou mais recente com configuração em Lua) e `flock` (pacote `util-linux`); execute a configuração dentro de uma sessão Hyprland ativa.
 - **Distribuições não reconhecidas**: os pacotes do host necessários para o monitor virtual devem ser instalados manualmente com o gerenciador da distro. KDE requer `krfb`, `libkscreen` e `jq`; Hyprland requer `jq` e `util-linux` (além de uma sessão Hyprland ativa).
 - *Nota para Distros Imutáveis*: As ferramentas do monitor virtual precisam estar disponíveis no host. Para KDE, instale `krfb`, `libkscreen` e `jq`; para Hyprland, instale `jq` (`hyprctl` vem com o Hyprland e `flock` com `util-linux`). Em sistemas com rpm-ostree:
   ```bash
@@ -105,6 +105,7 @@ Execute o script sem argumentos para abrir o menu de seleção interativo:
 | `./sunshine-setup.sh keyboard-apply` | Aplica o layout de teclado detectado e o `locale` correspondente sem perguntar. |
 | `./sunshine-setup.sh keyboard-locale <locale>` | Define o `locale` (idioma da interface) do Sunshine no `sunshine.conf` (ex.: `pt_BR`); `kb`/`kb-apply`/`kb-locale` são apelidos. |
 | `./sunshine-setup.sh firewall` | Configura as regras de portas no `firewalld` ou `ufw`. |
+| `./sunshine-setup.sh cleanup` | Remove tudo o que este script configurou (o Sunshine continua instalado). |
 | `./sunshine-setup.sh service [--native\|--flatpak]` | Abre o menu de controle do serviço Sunshine (o escopo dispensa a detecção de modo). |
 | `./sunshine-setup.sh start\|stop\|restart\|enable\|disable\|status\|logs\|follow [--native\|--flatpak]` | Controla ou consulta o serviço de usuário do Sunshine. |
 | `./sunshine-setup.sh repair [--native|--flatpak]` | Repara a configuração de inicialização do serviço Sunshine. |
@@ -132,7 +133,7 @@ Para habilitar a troca dinâmica de resolução durante o streaming com o Moonli
    - **Para instalação nativa**: `./sunshine-setup.sh restart --native`
 6. No Moonlight, inicie o app Sunshine **Virtual Monitor** (KDE) ou **Virtual Monitor (Hyprland)**. Os hooks do monitor são executados para esse app; iniciar outro app Sunshine não os executa.
 
-O backend KDE registra quais telas físicas estavam habilitadas e restaura essas telas e o `output_name` original ao encerrar a sessão do app de monitor virtual. O backend Hyprland cria a saída headless para a sessão de captura do app, ajusta o modo conforme a resolução e a taxa de quadros pedidas pelo Moonlight, desativa temporariamente as telas físicas, confirma que cada uma ficou inativa antes de continuar a captura e restaura modo, posição, escala e transformação anteriores ao encerrar a sessão. Ele remove somente a saída criada por si. O hook de início independente desfaz a criação de uma saída caso a inicialização falhe. Ao remover a configuração, restaura os valores anteriores de `capture` e `output_name`.
+O backend KDE registra quais telas físicas estavam habilitadas e restaura essas telas ao encerrar a sessão do app de monitor virtual. Taxas diferentes de 60 Hz exigem Plasma 6.6 ou mais recente. Durante a sessão, o `krfb` também aceita conexões VNC nas portas TCP 5905-5909 em todas as interfaces, com uma senha aleatória que outros usuários locais podem ler na lista de processos; mantenha essas portas fechadas. O backend Hyprland cria a saída headless para a sessão de captura do app, ajusta o modo conforme a resolução e a taxa de quadros pedidas pelo Moonlight, desativa temporariamente as telas físicas, confirma que cada uma ficou inativa antes de continuar a captura e restaura modo, posição, escala e transformação anteriores ao encerrar a sessão. Ele remove somente a saída criada por si. O hook de início independente desfaz a criação de uma saída caso a inicialização falhe. Nos dois backends, um hook `ExecStopPost` do systemd restaura as telas se o Sunshine travar. Ao remover a configuração, restaura os valores anteriores de `capture` e `output_name`.
 
 A configuração do Hyprland deve ser feita em uma sessão Hyprland ativa. Ela pode ser removida depois a partir de qualquer desktop compatível; a remoção identifica qual backend está configurado.
 
