@@ -6,9 +6,6 @@
 VMON_BASE="${XDG_RUNTIME_DIR:-$HOME/.cache}/sunshine-vmon-$(id -u)"
 VMON_PID="${VMON_BASE}.pid"
 VMON_STATE_DIR="${VMON_BASE}.state"
-SUNSHINE_FLATPAK_CONF="${HOME}/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf"
-SUNSHINE_CONF="${HOME}/.config/sunshine/sunshine.conf"
-CONFIG_TMP=""
 
 # The environment inherited from the Sunshine service (or from flatpak-spawn)
 # can be stale after a reboot. Fill in the live session values when missing.
@@ -41,27 +38,6 @@ restore_saved_outputs() {
   return "$failed"
 }
 
-restore_saved_config() {
-  local conf tmp
-  [[ -f "$VMON_STATE_DIR/config-path" && -f "$VMON_STATE_DIR/output-name.original" ]] || return 0
-  IFS= read -r conf < "$VMON_STATE_DIR/config-path" || return 1
-  case "$conf" in "$SUNSHINE_FLATPAK_CONF"|"$SUNSHINE_CONF") ;; *) return 1 ;; esac
-  [[ -f $conf ]] || return 0
-  tmp=$(mktemp "${conf}.sunshine-vmon.XXXXXX") || return 1
-  CONFIG_TMP=$tmp
-  if ! sed -E '/^[[:space:]]*output_name[[:space:]]*(=|$)/d' "$conf" > "$tmp" \
-      || ! { if [[ -s "$VMON_STATE_DIR/output-name.original" && -s $tmp ]] \
-        && [[ $(tail -c1 "$tmp" | wc -l) -eq 0 ]]; then printf '\n' >> "$tmp"; fi; } \
-      || ! cat "$VMON_STATE_DIR/output-name.original" >> "$tmp" \
-      || ! chmod --reference="$conf" "$tmp" \
-      || ! mv "$tmp" "$conf"; then
-    rm -f -- "$tmp"
-    CONFIG_TMP=""
-    return 1
-  fi
-  CONFIG_TMP=""
-}
-
 is_vmon_process() {
   local pid=$1 process_command=""
   [[ $pid =~ ^[0-9]+$ && -r /proc/$pid/cmdline ]] || return 1
@@ -71,8 +47,6 @@ is_vmon_process() {
 
 remove_saved_state() {
   rm -f -- "$VMON_STATE_DIR/enabled-outputs" \
-    "$VMON_STATE_DIR/output-name.original" \
-    "$VMON_STATE_DIR/config-path" \
     "$VMON_STATE_DIR/outputs.json"
   rmdir "$VMON_STATE_DIR" 2>/dev/null || true
 }

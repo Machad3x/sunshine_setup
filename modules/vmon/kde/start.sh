@@ -18,7 +18,6 @@ COMMON="${BASH_SOURCE[0]%/*}/sunshine-vmon-common.sh"
 source "$COMMON"
 resolve_session_env
 OUTPUTS_JSON="$VMON_STATE_DIR/outputs.json"
-VMON_MODE="${SUNSHINE_VMON_MODE:-}"
 STARTED_PID=""
 SETUP_COMPLETE=0
 
@@ -37,8 +36,6 @@ cleanup_failed_start() {
   if (( ! SETUP_COMPLETE )); then
     set +e
     restore_saved_outputs || failed=1
-    restore_saved_config || failed=1
-    [[ -n $CONFIG_TMP ]] && rm -f -- "$CONFIG_TMP"
     if [[ -n $STARTED_PID ]]; then
       kill -TERM "$STARTED_PID" 2>/dev/null
       for ((attempt = 1; attempt <= 10; attempt++)); do
@@ -68,22 +65,6 @@ cleanup_failed_start() {
 }
 trap 'cleanup_failed_start $?' EXIT
 
-if [[ $VMON_MODE == flatpak ]]; then
-  CONF="$SUNSHINE_FLATPAK_CONF"
-elif [[ $VMON_MODE == native ]]; then
-  CONF="$SUNSHINE_CONF"
-elif [[ -f "$SUNSHINE_FLATPAK_CONF" ]]; then
-  CONF="$SUNSHINE_FLATPAK_CONF"
-elif [[ -f "$SUNSHINE_CONF" ]]; then
-  CONF="$SUNSHINE_CONF"
-else
-  echo "No sunshine.conf found!" >&2; exit 1
-fi
-if [[ ! -f "$CONF" ]]; then
-  echo "Sunshine config not found at $CONF (mode: ${VMON_MODE:-auto})." >&2
-  exit 1
-fi
-
 mkdir -p "$VMON_STATE_DIR"
 chmod 700 "$VMON_STATE_DIR"
 
@@ -100,11 +81,8 @@ if [[ -f "$VMON_PID" ]]; then
   rm -f -- "$VMON_PID"
 fi
 
-if [[ -f "$VMON_STATE_DIR/enabled-outputs" || -f "$VMON_STATE_DIR/config-path" ]]; then
-  recovery_failed=0
-  restore_saved_outputs || recovery_failed=1
-  restore_saved_config || recovery_failed=1
-  if (( recovery_failed )); then
+if [[ -f "$VMON_STATE_DIR/enabled-outputs" ]]; then
+  if ! restore_saved_outputs; then
     SETUP_COMPLETE=1
     echo "Could not recover the previous virtual monitor state; saved state remains in $VMON_STATE_DIR." >&2
     exit 1
@@ -178,29 +156,12 @@ fi
 jq -r --arg v "Virtual-$NAME" \
   '.outputs[]? | select(.name != $v and .enabled == true) | .name' \
   "$OUTPUTS_JSON" > "$VMON_STATE_DIR/enabled-outputs"
-printf '%s\n' "$CONF" > "$VMON_STATE_DIR/config-path"
-awk '/^[[:space:]]*output_name[[:space:]]*(=|$)/' "$CONF" \
-  > "$VMON_STATE_DIR/output-name.original"
 
 while IFS= read -r output; do
   [[ -n $output ]] || continue
   kscreen-doctor "output.${output}.disable"
   sleep 0.5
 done < "$VMON_STATE_DIR/enabled-outputs"
-
-tmp=$(mktemp "${CONF}.sunshine-vmon.XXXXXX")
-CONFIG_TMP=$tmp
-if ! sed -E '/^[[:space:]]*output_name[[:space:]]*(=|$)/d' "$CONF" > "$tmp" \
-    || ! { if [[ -s $tmp ]] && [[ $(tail -c1 "$tmp" | wc -l) -eq 0 ]]; then printf '\n' >> "$tmp"; fi; } \
-    || ! printf 'output_name = Virtual-%s\n' "$NAME" >> "$tmp" \
-    || ! chmod --reference="$CONF" "$tmp" \
-    || ! mv "$tmp" "$CONF"; then
-  rm -f -- "$tmp"
-  CONFIG_TMP=""
-  echo "Could not set output_name in $CONF." >&2
-  exit 1
-fi
-CONFIG_TMP=""
 
 rm -f -- "$OUTPUTS_JSON"
 SETUP_COMPLETE=1

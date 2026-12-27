@@ -67,6 +67,14 @@ setup_vmon_kde() {
     vmon_kde_require_tools || return 1
   fi
 
+  # Hooks up to 3.4.2 also changed output_name in sunshine.conf; let the old
+  # stop hook undo that before it is replaced.
+  if [[ -f "${XDG_RUNTIME_DIR:-$HOME/.cache}/sunshine-vmon-$(id -u).state/config-path" ]]; then
+    echo "${red}A virtual-monitor session from an older version is still active.${normal}" >&2
+    echo "  End the stream (or run $BIN_DIR/sunshine-stop-vmon), then retry." >&2
+    return 1
+  fi
+
   # The hook scripts live in this repository as real files (so CI can lint
   # them) and are installed next to sunshine-vmon-common.sh, which they
   # source from their own directory at runtime.
@@ -97,10 +105,10 @@ setup_vmon_kde() {
     # 1920x1080@60 defaults. The hook path uses single quotes for the sandbox
     # shell; the outer double quotes keep the whole command a single
     # Boost.Process token when $HOME contains spaces.
-    DO="sh -c \"flatpak-spawn --host --env=SUNSHINE_VMON_MODE=flatpak --env=SUNSHINE_CLIENT_WIDTH=\${SUNSHINE_CLIENT_WIDTH} --env=SUNSHINE_CLIENT_HEIGHT=\${SUNSHINE_CLIENT_HEIGHT} --env=SUNSHINE_CLIENT_FPS=\${SUNSHINE_CLIENT_FPS} '$BIN_DIR/sunshine-start-vmon'\""
+    DO="sh -c \"flatpak-spawn --host --env=SUNSHINE_CLIENT_WIDTH=\${SUNSHINE_CLIENT_WIDTH} --env=SUNSHINE_CLIENT_HEIGHT=\${SUNSHINE_CLIENT_HEIGHT} --env=SUNSHINE_CLIENT_FPS=\${SUNSHINE_CLIENT_FPS} '$BIN_DIR/sunshine-start-vmon'\""
     UNDO="flatpak-spawn --host \"$BIN_DIR/sunshine-stop-vmon\""
   else
-    DO="env SUNSHINE_VMON_MODE=native \"$BIN_DIR/sunshine-start-vmon\""
+    DO="\"$BIN_DIR/sunshine-start-vmon\""
     UNDO="\"$BIN_DIR/sunshine-stop-vmon\""
   fi
 

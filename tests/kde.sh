@@ -133,6 +133,7 @@ APP_CONF="$HOME/.var/app/$FLATPAK_ID/config/sunshine/apps.json"
 UNIT=$FLATPAK_UNIT
 CONF="$HOME/.var/app/$FLATPAK_ID/config/sunshine/sunshine.conf"
 printf 'capture = kwin\noutput_name = physical-old\nport = 47990\n' > "$CONF"
+CONF_BEFORE=$(<"$CONF")
 
 pkg_install() {
   echo "unexpected package installation on an unsupported distro" >&2
@@ -140,6 +141,12 @@ pkg_install() {
 }
 native_installed() { return 1; }
 flatpak_installed() { return 0; }
+
+# A session started by the hooks of 3.4.2 must be ended by those hooks first.
+OLD_STATE="$XDG_RUNTIME_DIR/sunshine-vmon-$(id -u).state"
+mkdir -p "$OLD_STATE"; touch "$OLD_STATE/config-path"
+if setup_vmon_kde >/dev/null 2>&1; then fail "setup replaced the hooks of an active older session"; fi
+rm -r "$OLD_STATE"
 
 # An unsupported distro with the host tools already available must be able to
 # configure the KDE monitor for a Flatpak Sunshine install.
@@ -168,7 +175,7 @@ grep -q '^output.Virtual-sunshine-vmon.addCustomMode.2560.1440.90000.full$' "$KD
   || fail "Client geometry was not forwarded to the host"
 grep -Fxq 'output.Virtual-sunshine-vmon.mode.2560x1440@90' "$KD_CALLS" \
   || fail "the custom mode was added but not selected"
-grep -q '^output_name = Virtual-sunshine-vmon$' "$CONF" || fail "output_name was not switched"
+[[ $(<"$CONF") == "$CONF_BEFORE" ]] || fail "the start hook changed sunshine.conf"
 jq -e 'any(.[]; .name == "Virtual-sunshine-vmon" and .enabled == true)' "$KD_STATE" >/dev/null \
   || fail "virtual output was not enabled"
 jq -e 'any(.[]; .name == "DP-1" and .enabled == false)' "$KD_STATE" >/dev/null \
@@ -176,7 +183,7 @@ jq -e 'any(.[]; .name == "DP-1" and .enabled == false)' "$KD_STATE" >/dev/null \
 
 mapfile -t UNDO_ARGV < <(build_args "$UNDO_CMD")
 "${UNDO_ARGV[@]}"
-grep -q '^output_name = physical-old$' "$CONF" || fail "output_name was not restored"
+[[ $(<"$CONF") == "$CONF_BEFORE" ]] || fail "the stop hook changed sunshine.conf"
 jq -e 'any(.[]; .name == "DP-1" and .enabled == true)' "$KD_STATE" >/dev/null \
   || fail "physical output was not restored"
 echo "PASS KDE Flatpak virtual-monitor lifecycle"

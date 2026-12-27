@@ -7,11 +7,6 @@ COMMON="${BASH_SOURCE[0]%/*}/sunshine-vmon-common.sh"
 source "$COMMON"
 resolve_session_env
 
-cleanup_config_tmp() {
-  [[ -n $CONFIG_TMP ]] && rm -f -- "$CONFIG_TMP" || true
-}
-trap cleanup_config_tmp EXIT
-
 failed=0
 had_state=0
 had_pid=0
@@ -19,7 +14,6 @@ if [[ -f "$VMON_PID" ]]; then had_pid=1; fi
 if [[ -d "$VMON_STATE_DIR" ]]; then
   had_state=1
   restore_saved_outputs || failed=1
-  restore_saved_config || failed=1
 fi
 
 if [[ -f "$VMON_PID" ]]; then
