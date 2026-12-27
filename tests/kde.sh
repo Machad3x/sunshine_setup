@@ -192,6 +192,9 @@ mapfile -t UNDO_ARGV < <(build_args "$UNDO_CMD")
 [[ $(<"$CONF") == "$CONF_BEFORE" ]] || fail "the stop hook changed sunshine.conf"
 jq -e 'any(.[]; .name == "DP-1" and .enabled == true)' "$KD_STATE" >/dev/null \
   || fail "physical output was not restored"
+# On a supported distro with the tools present, no package manager runs
+# (the pkg_install stub above fails the setup if it is called).
+UNSUPPORTED_DISTRO=0 DISTRO=fedora setup_vmon_kde >/dev/null || fail "setup reinstalled tools that were present"
 echo "PASS KDE Flatpak virtual-monitor lifecycle"
 
 KD_NO_CUSTOM_MODES=1 SUNSHINE_CLIENT_FPS=90 "$BIN_DIR/sunshine-start-vmon" >/dev/null 2>&1 \

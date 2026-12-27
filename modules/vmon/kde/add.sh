@@ -54,7 +54,7 @@ setup_vmon_kde() {
       echo "  Install these tools manually with your distro's package manager; Sunshine itself can stay on Flatpak." >&2
       return 1
     fi
-  else
+  elif ! vmon_kde_require_tools 2>/dev/null; then
     case $DISTRO in
       fedora)        pkg_install krfb jq libkscreen || return 1 ;;
       arch|cachyos)  pkg_install krfb jq libkscreen || return 1 ;;
