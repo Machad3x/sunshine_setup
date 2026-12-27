@@ -64,6 +64,10 @@ out=$("$BASH_BIN" "$S" --version 2>&1) \
   && [[ $out == "sunshine-setup.sh $expected" ]] \
   && ok "--version is consistent with SCRIPT_VERSION" || bad "--version: $out"
 
+# Redirected output carries no color codes.
+out=$("$BASH_BIN" "$S" --help 2>&1)
+[[ $out != *$'\e['* ]] && ok "redirected output has no color codes" || bad "color codes in redirected output"
+
 # T7: repair without Sunshine points at the install command (CLI wording).
 H4=$(fakehome)
 out=$(HOME="$H4" PATH="$STUB" "$BASH_BIN" "$S" repair 2>&1)

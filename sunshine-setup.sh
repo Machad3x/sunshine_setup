@@ -31,6 +31,10 @@ trap cleanup_temp_files EXIT
 bold=$'\e[1m';  dim=$'\e[2m'
 red=$'\e[31m';  green=$'\e[32m';  yellow=$'\e[33m';  cyan=$'\e[36m'
 normal=$'\e[0m'
+# Plain text for pipes, log files and NO_COLOR (https://no-color.org).
+if [[ ! -t 1 || -n ${NO_COLOR:-} ]]; then
+  bold='' dim='' red='' green='' yellow='' cyan='' normal=''
+fi
 
 # Virtual-monitor helper scripts live in the user's home so the setup also works
 # on immutable systems where /usr/local is read-only.
