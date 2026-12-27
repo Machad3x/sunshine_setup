@@ -121,8 +121,9 @@ install_flatpak() {
   flatpak run --"$scope" --command=additional-install.sh "$FLATPAK_ID" \
     || echo "  ${yellow}Warning:${normal} additional-install.sh returned non-zero (udev/input rules may need manual setup)."
 
-  repair_flatpak_startup
+  # Before the repair: the menu already cached "not installed".
   invalidate_install_cache
+  repair_flatpak_startup || return 1
 
   local conf="$HOME/.var/app/$FLATPAK_ID/config/sunshine/sunshine.conf"
   local found=0 i
@@ -222,8 +223,9 @@ install_native() {
 
   flatpak_installed && systemctl --user disable --now "$FLATPAK_UNIT" 2>/dev/null || true
 
-  repair_native_startup
+  # Before the repair: the menu already cached "not installed".
   invalidate_install_cache
+  repair_native_startup || return 1
 
   echo
   echo "  ${bold}Native Sunshine installed.${normal} Web UI: https://localhost:47990"

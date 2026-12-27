@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Install and service-repair scenarios with every external command stubbed.
+# Menu actions run as `action || true`, which disables errexit inside them, so
+# each scenario is called from an `if`/`||` context on purpose.
+# shellcheck disable=SC2034,SC2317  # globals and stubs are used by the sourced modules
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+TMP=$(mktemp -d)
+trap 'rm -rf -- "$TMP"' EXIT
+export HOME="$TMP/home"
+mkdir -p "$HOME"
+CALLS="$TMP/calls"
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+called() { grep -Fq -- "$1" "$CALLS"; }
+
+for module in common service install; do
+  # shellcheck source=/dev/null
+  source "$ROOT/modules/$module.sh"
+done
+red='' green='' yellow='' cyan='' dim='' normal='' bold=''
+IMMUTABLE=0 UNSUPPORTED_DISTRO=0 TEMP_FILES=()
+FLATPAK_ID=dev.lizardbyte.app.Sunshine
+FLATPAK_UNIT=app-dev.lizardbyte.app.Sunshine.service
+native_unit() { echo sunshine.service; }
+debian_native_ok() { return 0; }
+apt_update_once() { return 0; }
+pkg_install() { fail "unexpected package installation: $*"; }
+systemctl() { echo "systemctl $*" >> "$CALLS"; }
+sudo() { echo "sudo $*" >> "$CALLS"; }
+sleep() { :; }
+
+# The status screen caches "not installed" before the user picks Install.
+flatpak() {
+  case $1 in
+    info) [[ -e $TMP/flatpak-installed ]] ;;
+    install) touch "$TMP/flatpak-installed" ;;
+  esac
+}
+: > "$CALLS"
+if flatpak_installed; then fail "Flatpak should start as not installed"; fi
+install_flatpak user >"$TMP/out" 2>&1 || fail "menu Flatpak install failed: $(<"$TMP/out")"
+called "systemctl --user enable $FLATPAK_UNIT" || fail "menu Flatpak install did not enable the service"
+called "systemctl --user restart $FLATPAK_UNIT" || fail "menu Flatpak install did not start the service"
+echo "PASS Flatpak install from the menu configures the service"

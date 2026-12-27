@@ -346,6 +346,7 @@ if manage_service --flatpak >/dev/null 2>&1; then fail "flatpak scope was allowe
 printf '10\n' | manage_service --native >/dev/null 2>&1 || fail "service --native menu did not open"
 echo "PASS service scope selection"
 
+bash "$ROOT/tests/install.sh"
 bash "$ROOT/tests/kde.sh"
 bash "$ROOT/tests/hyprland.sh"
 
