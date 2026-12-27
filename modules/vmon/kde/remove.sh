@@ -19,6 +19,8 @@ remove_vmon_kde() {
     vmon_remove_app "$conf" "Virtual Monitor" || return 1
     rm -f "$HOME/.config/systemd/user/${unit}.d/vmon.conf"
   done
+  # Older versions could write the drop-in under the alias name.
+  rm -f "$HOME/.config/systemd/user/sunshine.service.d/vmon.conf"
   systemctl --user daemon-reload
   rm -f -- "$BIN_DIR/sunshine-vmon-common.sh" "$BIN_DIR/sunshine-start-vmon" "$BIN_DIR/sunshine-stop-vmon"
   echo "  Virtual monitor removed. (The Error 503 fix was left untouched.)"

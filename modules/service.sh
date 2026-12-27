@@ -64,6 +64,24 @@ apply_startup_fix() {
   fi
 }
 
+SYSTEM_UNIT_DIRS=(/usr/lib/systemd/user /usr/local/lib/systemd/user /etc/systemd/user)
+
+# The Flatpak copies its unit to ~/.config, where it hides a native unit of
+# the same name, so "native" would start the Flatpak. Move it out of the way;
+# repair_flatpak_startup moves it back.
+set_aside_flatpak_unit() {
+  local file="$HOME/.config/systemd/user/$FLATPAK_UNIT" d
+  [[ -f $file && ! -L $file ]] && grep -q '^ExecStart=.*flatpak run' "$file" || return 0
+  for d in "${SYSTEM_UNIT_DIRS[@]}"; do
+    [[ -f $d/$FLATPAK_UNIT ]] || continue
+    systemctl --user disable --now "$FLATPAK_UNIT" 2>/dev/null || true
+    mv -f -- "$file" "$file.flatpak" || return 1
+    systemctl --user daemon-reload
+    echo "  ${dim}Flatpak unit set aside:${normal} $file.flatpak"
+    return 0
+  done
+}
+
 repair_native_startup() {
   if ! native_installed; then
     echo "${red}Native Sunshine is not installed.${normal}" >&2
@@ -87,14 +105,19 @@ repair_native_startup() {
     echo "  ${yellow}Warning:${normal} setcap not found. Install 'libcap' (Fedora/Arch) or 'libcap2-bin' (Debian)."
   fi
 
+  set_aside_flatpak_unit || return 1
   unit=$(native_unit)
-  apply_startup_fix "$unit" "sunshine.service" "Service"
+  apply_startup_fix "$unit" "$FLATPAK_UNIT" "Service"
 }
 
 repair_flatpak_startup() {
   if ! flatpak_installed; then
     echo "${red}Sunshine Flatpak is not installed.${normal}" >&2
     return 1
+  fi
+  local file="$HOME/.config/systemd/user/$FLATPAK_UNIT"
+  if [[ ! -e $file && -f $file.flatpak ]]; then
+    mv -- "$file.flatpak" "$file" || return 1
   fi
   apply_startup_fix "$FLATPAK_UNIT" "sunshine.service" "Flatpak service"
 }

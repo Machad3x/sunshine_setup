@@ -138,16 +138,17 @@ pkg_install() {
   esac
 }
 
-# Returns the actual systemd user unit name for a native Sunshine install.
-# Flatpak-generated app-dev...service units only ever appear under
-# ~/.config/systemd/user, so just sunshine.service paths are probed here;
-# the app unit name remains the fallback for unusual native packaging.
+# Returns the systemd user unit name of a native Sunshine install. Current
+# packages ship app-dev.lizardbyte.app.Sunshine.service (the same name the
+# Flatpak uses); older ones ship sunshine.service. A sunshine.service symlink
+# in ~/.config is only the alias created by "systemctl enable".
 native_unit() {
   local d
   for d in /usr/lib/systemd/user /etc/systemd/user; do
     [[ -f "$d/sunshine.service" ]] && { echo "sunshine.service"; return 0; }
   done
-  if [[ -f "$HOME/.config/systemd/user/sunshine.service" ]]; then
+  d="$HOME/.config/systemd/user/sunshine.service"
+  if [[ -f $d && ! -L $d ]]; then
     echo "sunshine.service"; return 0
   fi
   echo "app-dev.lizardbyte.app.Sunshine.service"

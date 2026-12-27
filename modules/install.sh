@@ -224,8 +224,6 @@ install_native() {
       ;;
   esac
 
-  flatpak_installed && systemctl --user disable --now "$FLATPAK_UNIT" 2>/dev/null || true
-
   # Before the repair: the menu already cached "not installed".
   invalidate_install_cache
   repair_native_startup || return 1

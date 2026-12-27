@@ -77,3 +77,29 @@ DEB_BODY='good package'
 install_deb ubuntu 24.04 >"$TMP/out" 2>&1 || fail "a valid .deb was rejected: $(<"$TMP/out")"
 called 'apt-get install' || fail "a valid .deb was not installed"
 echo "PASS .deb checksum verification"
+
+# Native and Flatpak ship the same unit name; the Flatpak copy in ~/.config
+# must not hide the native unit, and must come back for the Flatpak.
+eval "$(sed -n '/^native_unit() {/,/^}/p' "$ROOT/sunshine-setup.sh")"
+SYSTEM_UNIT_DIRS=("$TMP/usr-units")
+USER_UNITS="$HOME/.config/systemd/user"
+mkdir -p "$TMP/usr-units" "$USER_UNITS" "$TMP/bin"
+printf '[Service]\nExecStart=/usr/bin/sunshine\n' > "$TMP/usr-units/$FLATPAK_UNIT"
+printf '[Service]\nExecStart=flatpak run --command=sunshine %s\n' "$FLATPAK_ID" > "$USER_UNITS/$FLATPAK_UNIT"
+printf '#!/bin/sh\n' > "$TMP/bin/sunshine"; chmod +x "$TMP/bin/sunshine"
+native_installed() { return 0; }
+: > "$CALLS"
+PATH="$TMP/bin:$PATH" repair_native_startup >/dev/null || fail "native repair failed"
+[[ ! -e $USER_UNITS/$FLATPAK_UNIT && -f $USER_UNITS/$FLATPAK_UNIT.flatpak ]] \
+  || fail "the Flatpak unit still hides the native one"
+called "systemctl --user enable $(native_unit)" || fail "the native unit was not enabled"
+repair_flatpak_startup >/dev/null || fail "Flatpak repair failed"
+grep -q 'flatpak run' "$USER_UNITS/$FLATPAK_UNIT" || fail "the Flatpak unit was not put back"
+rm -rf "$TMP/usr-units"; mkdir "$TMP/usr-units"
+PATH="$TMP/bin:$PATH" repair_native_startup >/dev/null || fail "native repair without a packaged unit failed"
+[[ -f $USER_UNITS/$FLATPAK_UNIT ]] || fail "the only available unit was moved away"
+if [[ ! -e /usr/lib/systemd/user/sunshine.service && ! -e /etc/systemd/user/sunshine.service ]]; then
+  ln -s "$FLATPAK_UNIT" "$USER_UNITS/sunshine.service"
+  [[ $(native_unit) == "$FLATPAK_UNIT" ]] || fail "the enable alias was taken for a native unit"
+fi
+echo "PASS native and Flatpak units with the same name"
