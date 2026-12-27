@@ -144,8 +144,8 @@ kxkb_get() {
 # first layout of a comma-separated list; returns 1 when undetectable.
 system_keyboard_layout() {
   local v dir
-  if [[ -f $HOME/.config/kxkbrc ]] \
-      && [[ $(kxkb_get Enabled || true) == true ]]; then
+  # Older Plasma ignores the layouts when Use=false; newer versions have no Use key.
+  if [[ $(kxkb_get Use || true) != false ]]; then
     v=$(kxkb_get LayoutList || true)
     v=${v%%,*}
     [[ -n $v ]] && { printf '%s\n' "$v"; return 0; }
@@ -213,19 +213,49 @@ effective_xkb_layout() {
   return 1
 }
 
-# Sets the KDE session keyboard layout through kxkbrc, the file behind
-# System Settings > Input Devices > Keyboard > Layouts. kwriteconfig keeps
-# the rest of the file intact; without kde-cli-tools a minimal file is only
-# created when none exists (an existing one is never rewritten blind).
+# Moves field $2 of the comma-separated list $1 (padded to $3 fields) to the
+# front; index -1 leaves an empty field there instead.
+kxkb_to_front() {
+  local index=$2 count=$3 i out=""
+  local -a fields
+  IFS=, read -r -a fields <<<"$1"
+  (( index < 0 )) || out=${fields[index]:-}
+  for ((i = 0; i < count; i++)); do
+    (( i == index )) || out+=",${fields[i]:-}"
+  done
+  printf '%s\n' "$out"
+}
+
+# Makes $1 the first KDE session layout through kxkbrc, the file behind
+# System Settings > Input Devices > Keyboard > Layouts. The user's other
+# layouts and their variants are kept, and nothing is written when the layout
+# already comes first. Without kwriteconfig a minimal file is only created
+# when none exists (an existing one is never rewritten blind).
 kde_set_layout() {
-  local layout=$1 variant=${2:-} tool="" tc dbus_tool="" f="$HOME/.config/kxkbrc"
+  local layout=$1 tool="" tc dbus_tool="" f="$HOME/.config/kxkbrc"
+  local current variants names index=-1 i
+  local -a layouts=()
   for tc in kwriteconfig6 kwriteconfig5 kwriteconfig; do
     command -v "$tc" >/dev/null 2>&1 && { tool=$tc; break; }
   done
-  if [[ -n $tool ]]; then
-    "$tool" --file kxkbrc --group Layout --key Enabled true \
-      && "$tool" --file kxkbrc --group Layout --key LayoutList "$layout" \
-      && "$tool" --file kxkbrc --group Layout --key VariantList "$variant" \
+  current=$(kxkb_get LayoutList) || current=""
+  IFS=, read -r -a layouts <<<"$current"
+  for i in "${!layouts[@]}"; do
+    [[ ${layouts[i]} == "$layout" ]] && { index=$i; break; }
+  done
+  if (( index == 0 )) && [[ $(kxkb_get Use || true) != false ]]; then
+    echo "  ${dim}'$layout' is already the first layout in $f.${normal}"
+  elif [[ -n $tool ]]; then
+    variants=$(kxkb_to_front "$(kxkb_get VariantList || true)" "$index" "${#layouts[@]}")
+    current=$(kxkb_to_front "$current" "$index" "${#layouts[@]}")
+    (( index >= 0 )) || current=$layout$current
+    if names=$(kxkb_get DisplayNames); then
+      names=$(kxkb_to_front "$names" "$index" "${#layouts[@]}")
+      "$tool" --file kxkbrc --group Layout --key DisplayNames "$names" || return 1
+    fi
+    "$tool" --file kxkbrc --group Layout --key Use true \
+      && "$tool" --file kxkbrc --group Layout --key LayoutList "$current" \
+      && "$tool" --file kxkbrc --group Layout --key VariantList "$variants" \
       && "$tool" --file kxkbrc --group Layout --key ResetOldOptions true || {
         echo "${red}Could not update $f.${normal}" >&2
         return 1
@@ -236,8 +266,8 @@ kde_set_layout() {
     return 1
   else
     mkdir -p "${f%/*}" || return 1
-    printf '[Layout]\nEnabled=true\nLayoutList=%s\nVariantList=%s\nResetOldOptions=true\n' \
-      "$layout" "$variant" > "$f" || return 1
+    printf '[Layout]\nUse=true\nLayoutList=%s\nVariantList=\nResetOldOptions=true\n' \
+      "$layout" > "$f" || return 1
   fi
   # Ask KWin to re-read kxkbrc; the change lands on next login otherwise.
   for tc in qdbus6 qdbus-qt6 qdbus qdbus5; do

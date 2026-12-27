@@ -311,12 +311,33 @@ grep -Fxq 'port = 47989' "$KBD_CONF" || fail "unrelated setting was lost"
 [[ $(read_conf_value "$KBD_CONF" locale) == pt_BR ]] || fail "locale was not read back"
 
 mkdir -p "$HOME/.config"
-printf '[General]\nLayoutList=zz\n[Layout]\nEnabled=true\nLayoutList=br,us\n' > "$HOME/.config/kxkbrc"
+printf '[General]\nLayoutList=zz\n[Layout]\nUse=true\nLayoutList=br,us\n' > "$HOME/.config/kxkbrc"
 [[ $(kxkb_get LayoutList) == br,us ]] || fail "kxkb_get should read the [Layout] section only"
 [[ $(system_keyboard_layout) == br ]] || fail "system_keyboard_layout should take the first kxkbrc layout"
-printf '[Layout]\nEnabled=false\nLayoutList=de\n' > "$HOME/.config/kxkbrc"
+printf '[Layout]\nUse=false\nLayoutList=de\n' > "$HOME/.config/kxkbrc"
+printf '[Layout]\nLayoutList=de\n' > "$HOME/.config/kxkbrc.new"
 got=$(system_keyboard_layout || true)
 [[ $got != de ]] || fail "disabled kxkbrc layout should be ignored"
+mv "$HOME/.config/kxkbrc.new" "$HOME/.config/kxkbrc"
+[[ $(system_keyboard_layout) == de ]] || fail "kxkbrc without a Use key (newer Plasma) should be honored"
+
+# Changing the layout must keep the user's other layouts and variants.
+kwriteconfig6() { sed -i "/^$6=/d" "$HOME/.config/kxkbrc"; echo "$6=$7" >> "$HOME/.config/kxkbrc"; }
+qdbus6() { :; }
+printf '[Layout]\nUse=true\nLayoutList=us,br\nVariantList=intl,\nDisplayNames=A,B\n' > "$HOME/.config/kxkbrc"
+cp "$HOME/.config/kxkbrc" "$TEST_HOME/kxkbrc.before"
+kde_set_layout us >/dev/null || fail "kde_set_layout failed on the current layout"
+cmp -s "$HOME/.config/kxkbrc" "$TEST_HOME/kxkbrc.before" || fail "applying the current layout rewrote kxkbrc"
+kde_set_layout br >/dev/null || fail "kde_set_layout could not reorder layouts"
+[[ $(kxkb_get LayoutList) == br,us && $(kxkb_get VariantList) == ,intl && $(kxkb_get DisplayNames) == B,A ]] \
+  || fail "reordering lost a layout or variant: $(<"$HOME/.config/kxkbrc")"
+kde_set_layout de >/dev/null || fail "kde_set_layout could not add a layout"
+[[ $(kxkb_get LayoutList) == de,br,us && $(kxkb_get VariantList) == ,,intl && $(kxkb_get DisplayNames) == ,B,A ]] \
+  || fail "adding a layout lost another one: $(<"$HOME/.config/kxkbrc")"
+printf '[Layout]\n' > "$HOME/.config/kxkbrc"
+kde_set_layout br >/dev/null || fail "kde_set_layout failed without configured layouts"
+[[ $(kxkb_get LayoutList) == br ]] || fail "the only layout was not written"
+unset -f kwriteconfig6 qdbus6
 
 printf '#!/bin/sh\nif [ "${1:-}" = "-query" ]; then printf "rules:\teval\\nlayout:\tzz\\n"; fi\n' > "$BIN_DIR/setxkbmap"
 chmod +x "$BIN_DIR/setxkbmap"
