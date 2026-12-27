@@ -5,6 +5,7 @@
 SUNSHINE_TCP=(47984 47989 48010)
 SUNSHINE_UDP=(47998 47999 48000 48002)
 WEBUI_PORT=47990
+UFW_CONF=/etc/ufw/ufw.conf
 
 valid_cidr_syntax() {
   local cidr=$1 address prefix octet part left right compressed=0 groups=0 ipv4=""
@@ -77,7 +78,9 @@ detect_firewall() {
     # `ufw status` needs root, so only ask for sudo when firewalld is not the
     # active backend; otherwise an active firewalld would trigger a password
     # prompt just to decide between the two.
-    if systemctl is-active --quiet ufw 2>/dev/null; then
+    # ufw.service stays "active" even with ENABLED=no, so check both.
+    if systemctl is-active --quiet ufw 2>/dev/null \
+        && grep -qi '^ENABLED=yes' "$UFW_CONF" 2>/dev/null; then
       ufw=1
     elif (( ! fwd )); then
       local st; st=$(sudo env LC_ALL=C ufw status 2>/dev/null || true)

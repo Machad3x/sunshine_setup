@@ -167,6 +167,20 @@ if open_firewall <<< "not-a-cidr" >/dev/null 2>&1; then fail "invalid firewall C
 [[ ! -s $FIREWALL_LOG ]] || fail "invalid firewall CIDR changed firewall rules"
 echo "PASS firewall source restriction and invalid-input protection"
 
+# ufw.service is "active" even when ufw itself is disabled (ENABLED=no).
+UFW_CONF="$TEST_HOME/ufw.conf"
+ufw() { :; }
+systemctl() { [[ ${1:-} == is-active && ${3:-} == ufw ]]; }
+sudo() { [[ $* != *'ufw status'* ]] || echo 'Status: inactive'; }
+echo 'ENABLED=no' > "$UFW_CONF"
+detect_firewall >/dev/null
+[[ -z $FW_BACKEND ]] || fail "a disabled ufw was detected as active"
+echo 'ENABLED=yes' > "$UFW_CONF"
+detect_firewall >/dev/null
+[[ $FW_BACKEND == ufw ]] || fail "an enabled ufw was not detected"
+unset -f ufw
+echo "PASS ufw state detection"
+
 INSTALL_LOG="$TEST_HOME/flatpak.log"
 # New scenario: install_flatpak calls systemctl heavily; the firewall mock
 # above deliberately fails everything but the firewalld probe, so replace it.
