@@ -68,8 +68,9 @@ mv "$state.tmp" "$state"
 # /proc/PID/cmdline must read "krfb-virtualmonitor" for is_vmon_process(),
 # hence exec -a. The target is bash (not sleep): busybox dispatches applets
 # by argv[0], so renaming sleep breaks it, while bash honors the trap and
-# exits promptly on SIGTERM between sleep iterations.
-exec -a krfb-virtualmonitor bash -c 'trap exit TERM INT; while sleep 60 & wait $!; do :; done'
+# exits promptly on SIGTERM. The trap also kills the background sleep, which
+# would otherwise keep the suite's stdout open for a minute.
+exec -a krfb-virtualmonitor bash -c 'trap "kill \$!; exit" TERM INT; while sleep 60 & wait $!; do :; done'
 MOCK
 
 cat > "$TMP/bin/flatpak-spawn" <<'MOCK'
