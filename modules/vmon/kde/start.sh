@@ -65,9 +65,6 @@ cleanup_failed_start() {
 }
 trap 'cleanup_failed_start $?' EXIT
 
-mkdir -p "$VMON_STATE_DIR"
-chmod 700 "$VMON_STATE_DIR"
-
 if [[ -f "$VMON_PID" ]]; then
   existing_pid=$(cat "$VMON_PID")
   if is_vmon_process "$existing_pid"; then
@@ -89,6 +86,10 @@ if [[ -f "$VMON_STATE_DIR/enabled-outputs" ]]; then
   fi
   remove_saved_state
 fi
+
+# After the recovery above, which removes the directory.
+mkdir -p "$VMON_STATE_DIR"
+chmod 700 "$VMON_STATE_DIR"
 
 pick_free_port() {
   local p

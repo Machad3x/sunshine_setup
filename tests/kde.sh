@@ -195,6 +195,16 @@ jq -e 'any(.[]; .name == "DP-1" and .enabled == false)' "$KD_STATE" >/dev/null \
 "$BIN_DIR/sunshine-stop-vmon"
 echo "PASS KDE virtual monitor before Plasma 6.6"
 
+# Crash: krfb died with the session and no hook ran. The next start recovers.
+"$BIN_DIR/sunshine-start-vmon" >/dev/null 2>&1 || fail "start failed before the simulated crash"
+kill "$(<"$XDG_RUNTIME_DIR/sunshine-vmon-$(id -u).pid")"
+printf '[{"name":"DP-1","enabled":false,"connected":true}]\n' > "$KD_STATE"
+"$BIN_DIR/sunshine-start-vmon" >/dev/null 2>&1 || fail "the start after a crashed session failed"
+"$BIN_DIR/sunshine-stop-vmon"
+jq -e 'any(.[]; .name == "DP-1" and .enabled == true)' "$KD_STATE" >/dev/null \
+  || fail "the physical output stayed off after a crashed session"
+echo "PASS KDE recovery after a crashed session"
+
 # Sunshine accepts a config without an "apps" key; removal must handle it
 # without touching the file or claiming a removal that did not happen.
 printf '{"env":{}}\n' > "$APP_CONF"
