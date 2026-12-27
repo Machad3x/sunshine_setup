@@ -31,6 +31,8 @@ valid_cidr_syntax() {
         (( 10#$octet <= 255 )) || return 1
       done
     fi
+    # read drops a trailing empty field, so reject a lone final colon here.
+    [[ $address != *: || $address == *:: ]] || return 1
     if [[ $address == *::* ]]; then
       right=${address#*::}
       [[ $right != *::* ]] || return 1
