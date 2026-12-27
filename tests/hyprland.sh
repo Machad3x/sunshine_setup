@@ -158,14 +158,38 @@ SUNSHINE_CLIENT_WIDTH=2560 SUNSHINE_CLIENT_HEIGHT=1440 SUNSHINE_CLIENT_FPS=90 "$
 grep -q '2560x1440@90' "$HYPR_MOCK_CALLS" || { echo "Client mode was not applied" >&2; exit 1; }
 SUNSHINE_CLIENT_WIDTH=2560 SUNSHINE_CLIENT_HEIGHT=1440 SUNSHINE_CLIENT_FPS=90 "$START"
 STATE_DIR="$XDG_RUNTIME_DIR/sunshine-hyprland-vmon-$(id -u)"
-[[ $(sed -n '1p' "$STATE_DIR/state") == 2 ]] || { echo "Reference count did not increment" >&2; exit 1; }
-"$STOP"
-[[ $(sed -n '1p' "$STATE_DIR/state") == 1 ]] || { echo "Reference count did not decrement" >&2; exit 1; }
 jq -e 'length == 1 and .[0].name == "sunshine-vmon"' "$HYPR_MOCK_STATE" >/dev/null
 "$STOP"
 jq -e 'length == 0' "$HYPR_MOCK_STATE" >/dev/null
 [[ ! -e $STATE_DIR/state ]] || { echo "State was not removed after final stop" >&2; exit 1; }
-echo "PASS Hyprland native lifecycle and reference counting"
+echo "PASS Hyprland native lifecycle and repeated start"
+
+DP1='{"name":"DP-1","description":"Dell","width":1920,"height":1080,"refreshRate":60,"x":0,"y":0,"scale":1,"transform":0}'
+only_dp1() {
+  jq -e 'length == 1 and .[0].name == "DP-1"' "$HYPR_MOCK_STATE" >/dev/null && [[ ! -e $STATE_DIR/state ]] \
+    || { echo "$1: $(<"$HYPR_MOCK_STATE")" >&2; exit 1; }
+}
+# Sunshine crashed (no undo hook), then a second session ran normally.
+printf '[%s]\n' "$DP1" > "$HYPR_MOCK_STATE"
+"$START"; "$START"; "$STOP"
+only_dp1 "Physical output stayed off after a crashed session"
+# The compositor was restarted after the crash: outputs are back to normal.
+"$START"; printf '[%s]\n' "$DP1" > "$HYPR_MOCK_STATE"; "$START"
+jq -e 'length == 1 and .[0].name == "sunshine-vmon"' "$HYPR_MOCK_STATE" >/dev/null \
+  || { echo "Physical output was not disabled when taking over a stale session" >&2; exit 1; }
+"$STOP"
+only_dp1 "Physical output was not restored after taking over a stale session"
+# A failed takeover must restore the displays and leave nothing behind.
+"$START"
+if HYPR_MOCK_EVAL_FAIL_NAME=sunshine-vmon "$START" >/dev/null 2>&1; then
+  echo "A failed takeover was ignored" >&2; exit 1
+fi
+only_dp1 "A failed takeover left displays off"
+# State written by an older version with an inflated counter.
+"$START"; printf '2\n1\n' > "$STATE_DIR/state"; "$STOP"
+only_dp1 "An old reference counter kept the displays off"
+printf '[]\n' > "$HYPR_MOCK_STATE"
+echo "PASS Hyprland recovery after a crashed session"
 
 printf '[{"name":"DP-1","description":"Dell Physical Monitor","width":1920,"height":1080,"refreshRate":60,"x":0,"y":0,"scale":1,"transform":0}]\n' \
   > "$HYPR_MOCK_STATE"

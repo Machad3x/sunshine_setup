@@ -12,34 +12,16 @@ exec 9>"$STATE_DIR/lock"
 flock -x 9
 [[ -f $STATE_DIR/state || -f $PHYSICAL_STATE ]] || exit 0
 
-REFS=""
+# One Sunshine app runs at a time, so stopping always ends the session. The
+# first state line is ignored: older versions kept a reference counter there.
+# Without a state file, the snapshot of an interrupted start is restored.
 OWNED=0
-STATE_TMP=""
-cleanup_state_tmp() {
-  [[ -n $STATE_TMP ]] && rm -f -- "$STATE_TMP" || true
-}
-trap cleanup_state_tmp EXIT
-
 if [[ -f $STATE_DIR/state ]]; then
   local_state=()
   mapfile -t local_state < "$STATE_DIR/state"
-  [[ ${#local_state[@]} == 2 ]] || { echo "Invalid Hyprland virtual-monitor state." >&2; exit 1; }
-  REFS=${local_state[0]}
+  [[ ${#local_state[@]} == 2 && ${local_state[1]} == [01] ]] \
+    || { echo "Invalid Hyprland virtual-monitor state." >&2; exit 1; }
   OWNED=${local_state[1]}
-elif [[ -f $PHYSICAL_STATE ]]; then
-  # Orphan from a start interrupted before the state was committed: treat
-  # the physical snapshot as one active session needing restoration.
-  REFS=1
-fi
-[[ $REFS =~ ^[0-9]+$ ]] || { echo "Invalid Hyprland virtual-monitor reference state." >&2; exit 1; }
-[[ $OWNED == 0 || $OWNED == 1 ]] || { echo "Invalid Hyprland virtual-monitor ownership state." >&2; exit 1; }
-(( REFS > 0 )) || { echo "Invalid Hyprland virtual-monitor reference count." >&2; exit 1; }
-if (( REFS > 1 )); then
-  STATE_TMP=$(mktemp "$STATE_DIR/state.XXXXXX")
-  printf '%s\n%s\n' "$((REFS - 1))" "$OWNED" > "$STATE_TMP"
-  mv "$STATE_TMP" "$STATE_DIR/state"
-  STATE_TMP=""
-  exit 0
 fi
 
 if [[ -f $PHYSICAL_STATE ]]; then
