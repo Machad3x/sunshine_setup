@@ -3,7 +3,7 @@
 # shellcheck disable=SC2154
 
 setup_vmon_hyprland() {
-  local conf start_script stop_script runtime_script app_name do_cmd undo_cmd
+  local conf start_script stop_script runtime_script app_name do_cmd undo_cmd dropin
   app_name="Virtual Monitor (Hyprland)"
 
   if ! command -v hyprctl >/dev/null 2>&1; then
@@ -78,6 +78,17 @@ setup_vmon_hyprland() {
     echo "${red}Could not configure capture=wlr and output_name in $conf.${normal}" >&2
     return 1
   fi
+
+  # Runs after every service exit, so a crash that skips the undo hook still
+  # brings the physical displays back. "-" keeps a failure from marking the
+  # service as failed; it does nothing when no session is active.
+  dropin="$HOME/.config/systemd/user/${UNIT}.d"
+  if ! mkdir -p "$dropin" \
+      || ! printf '[Service]\nExecStopPost=-"%s"\n' "$stop_script" > "$dropin/vmon-hyprland.conf"; then
+    echo "${red}Could not write $dropin/vmon-hyprland.conf.${normal}" >&2
+    return 1
+  fi
+  systemctl --user daemon-reload
 
   cat <<MSG
 

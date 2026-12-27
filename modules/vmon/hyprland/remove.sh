@@ -37,6 +37,10 @@ remove_vmon_hyprland() {
     rm -f -- "$start_script" "$stop_script" "$runtime_script"
   fi
 
+  rm -f -- "$HOME/.config/systemd/user/$(native_unit).d/vmon-hyprland.conf" \
+    "$HOME/.config/systemd/user/$FLATPAK_UNIT.d/vmon-hyprland.conf"
+  systemctl --user daemon-reload
+
   if [[ -d $state_dir ]]; then
     rm -f -- "$state_dir/config-path" "$state_dir/capture.original" "$state_dir/output-name.original"
     rmdir "$state_dir" 2>/dev/null || true

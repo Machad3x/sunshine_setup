@@ -128,6 +128,10 @@ red='' normal='' bold='' IMMUTABLE=0
 TEMP_FILES=()
 BIN_DIR=$HOME/.local/bin
 SCRIPT_DIR=$ROOT
+FLATPAK_UNIT=app-dev.lizardbyte.app.Sunshine.service
+UNIT=sunshine.service
+native_unit() { echo sunshine.service; }
+systemctl() { :; }
 TEST_MODE=native
 pick_mode() {
   MODE=$TEST_MODE
@@ -148,6 +152,10 @@ grep -q '^capture = wlr$' "$NATIVE_CONF" || { echo "Native capture config not se
 grep -q '^output_name = sunshine-vmon$' "$NATIVE_CONF" || { echo "Native output name not set" >&2; exit 1; }
 jq -e '.apps | any(.[]; .name == "Virtual Monitor (Hyprland)")' "$NATIVE_APPS" >/dev/null
 [[ $(stat -c '%a' "$NATIVE_APPS") == 644 ]] || { echo "apps.json permissions were not preserved on add" >&2; exit 1; }
+
+DROPIN="$HOME/.config/systemd/user/$UNIT.d/vmon-hyprland.conf"
+grep -Fxq "ExecStopPost=-\"$HOME/.local/bin/sunshine-stop-hyprland-vmon\"" "$DROPIN" \
+  || { echo "Crash recovery drop-in was not written" >&2; exit 1; }
 
 START="$HOME/.local/bin/sunshine-start-hyprland-vmon"
 STOP="$HOME/.local/bin/sunshine-stop-hyprland-vmon"
@@ -294,6 +302,7 @@ grep -q '^capture = x11$' "$NATIVE_CONF" || { echo "Native capture setting was n
 grep -q '^output_name = old-output$' "$NATIVE_CONF" || { echo "Native output name was not restored" >&2; exit 1; }
 [[ $(stat -c '%a' "$NATIVE_APPS") == 644 ]] || { echo "apps.json permissions were not preserved on remove" >&2; exit 1; }
 [[ ! -e $START && ! -e $STOP ]] || { echo "Native hooks were not removed" >&2; exit 1; }
+[[ ! -e $DROPIN ]] || { echo "Crash recovery drop-in was not removed" >&2; exit 1; }
 [[ ! -e $RUNTIME ]] || { echo "Native runtime helper was not removed" >&2; exit 1; }
 echo "PASS Hyprland unmanaged-output protection and native restore"
 
