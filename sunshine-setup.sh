@@ -173,6 +173,27 @@ is_vmon_configured() {
   return 1
 }
 
+# Removes everything this script configured; Sunshine itself stays installed.
+cleanup_all() {
+  local status=0 unit
+  is_vmon_configured || status=$?
+  if (( status == 2 )); then
+    echo "${red}jq is required to clean up the virtual monitor.${normal}" >&2
+    return 1
+  fi
+  if (( status == 0 )) || [[ -e $BIN_DIR/sunshine-vmon-common.sh || -e $(hypr_vmon_state_dir)/config-path ]]; then
+    remove_vmon || return 1
+  fi
+  reset_503 || return 1
+  for unit in "$(native_unit)" "$FLATPAK_UNIT" sunshine.service; do
+    rm -f -- "$HOME/.config/systemd/user/$unit.d/00-sunshine-setup.conf"
+    rmdir "$HOME/.config/systemd/user/$unit.d" 2>/dev/null || true
+  done
+  systemctl --user daemon-reload || true
+  echo "  ${green}Setup configuration removed.${normal} Sunshine itself, its settings, keyboard changes"
+  echo "  and firewall rules were kept. Uninstall Sunshine with your package manager or Flatpak."
+}
+
 # ---------- module loading ----------
 # shellcheck source=modules/service.sh
 source "$SCRIPT_DIR/modules/service.sh"
@@ -282,6 +303,7 @@ usage() {
     keyboard-apply | kb-apply             Set layout + locale from the detected keyboard
     keyboard-locale | kb-locale <locale>  Set Sunshine's UI locale (e.g. pt_BR)
     firewall                              Configure Sunshine firewall ports
+    cleanup                               Remove everything this script configured
     service [--native|--flatpak]          Interactive service menu (scope skips detection)
 
   ${bold}Service control:${normal}
@@ -367,6 +389,7 @@ run_action() {
     keyboard-apply|kb-apply) keyboard_apply_detected </dev/null ;;
     keyboard-locale|kb-locale) set_sunshine_locale "${2:-}" && restart_active_sunshine ;;
     firewall) open_firewall ;;
+    cleanup) cleanup_all ;;
     service) manage_service "${2:-}" ;;
     start|stop|restart|enable|disable|status|logs|follow)
       service_action "$1" "${2:-}" ;;

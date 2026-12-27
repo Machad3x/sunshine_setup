@@ -117,5 +117,18 @@ out=$(printf '4\n' | HOME="$H6" "$BASH_BIN" "$S" keyboard 2>&1); rc=$?
 [[ $rc == 0 ]] && [[ $out == *"Keyboard language"* ]] \
   && ok "keyboard menu opens" || bad "keyboard menu rc=$rc out=$out"
 
+# T13: cleanup removes this script's files and keeps the user's own.
+H7=$(fakehome); U="$H7/.config/systemd/user/sunshine.service.d"
+mkdir -p "$U" "$H7/.config/environment.d" "$H7/.config/sunshine"
+echo '[Service]' | tee "$U/00-sunshine-setup.conf" > "$U/user.conf"
+echo 'KWIN_WAYLAND_NO_PERMISSION_CHECKS=1' > "$H7/.config/environment.d/98-sunshine-setup-503.conf"
+echo '{"apps":[{"name":"Desktop"}]}' > "$H7/.config/sunshine/apps.json"
+printf '#!/bin/sh\nexit 0\n' > "$KWIN_STUB/systemctl"; chmod 755 "$KWIN_STUB/systemctl"
+out=$(HOME="$H7" XDG_CURRENT_DESKTOP=GNOME "$BASH_BIN" "$S" cleanup 2>&1 </dev/null); rc=$?
+rm -f "$KWIN_STUB/systemctl"
+[[ $rc == 0 && ! -e $U/00-sunshine-setup.conf && -e $U/user.conf \
+    && ! -e $H7/.config/environment.d/98-sunshine-setup-503.conf && -e $H7/.config/sunshine/apps.json ]] \
+  && ok "cleanup removes only what the script configured" || bad "cleanup rc=$rc $out"
+
 echo "PASS CLI smoke ($PASS checks, $FAIL failures)"
 (( FAIL == 0 ))
