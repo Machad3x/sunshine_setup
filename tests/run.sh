@@ -290,6 +290,12 @@ KBD_CONF="$HOME/.config/sunshine/sunshine.conf"
 [[ $(locale_for_layout br) == pt_BR ]] || fail "br should map to pt_BR"
 [[ $(locale_for_layout gb) == en_GB ]] || fail "gb should map to en_GB"
 if locale_for_layout dvorak4 >/dev/null; then fail "unknown layout was mapped"; fi
+for entry in "${KEYBOARD_LAYOUTS[@]}"; do
+  code=${entry%% *}
+  locale_for_layout "$code" >/dev/null || fail "picker layout $code has no UI locale"
+  # Languages whose code is not the XKB layout name (se, jp, kr, cn).
+  case $code in sv|ja|ko|zh) fail "picker offers $code, which is not an XKB layout" ;; esac
+done
 is_sunshine_locale pt_BR || fail "pt_BR should be a supported locale"
 if is_sunshine_locale pt-Br; then fail "unknown locale was accepted"; fi
 if set_sunshine_locale nope 2>"$TEST_HOME/kbd-bad.log"; then fail "set_sunshine_locale accepted a bad code"; fi

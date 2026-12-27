@@ -28,14 +28,14 @@ KEYBOARD_LAYOUTS=(
   "pl  Polish"
   "cz  Czech"
   "hu  Hungarian"
-  "sv  Swedish"
+  "se  Swedish"
   "ru  Russian"
   "ua  Ukrainian"
   "tr  Turkish"
   "bg  Bulgarian"
-  "ja  Japanese"
-  "ko  Korean"
-  "zh  Chinese"
+  "jp  Japanese"
+  "kr  Korean"
+  "cn  Chinese"
   "tw  Chinese (Traditional)"
 )
 
@@ -57,8 +57,8 @@ locale_for_layout() {
     fr|be)     echo fr ;;
     it)        echo it ;;
     es)        echo es ;;
-    ja)        echo ja ;;
-    ko)        echo ko ;;
+    jp)        echo ja ;;
+    kr)        echo ko ;;
     pl)        echo pl ;;
     ru|by)     echo ru ;;
     se)        echo sv ;;
@@ -68,7 +68,7 @@ locale_for_layout() {
     ua)        echo uk ;;
     bg)        echo bg ;;
     vn)        echo vi ;;
-    cn|zh)     echo zh ;;
+    cn)        echo zh ;;
     tw)        echo zh_TW ;;
     gb)        echo en_GB ;;
     us)        echo en ;;
@@ -164,7 +164,8 @@ system_keyboard_layout() {
     [[ -n ${v:-} ]] && { printf '%s\n' "$v"; return 0; }
     # Arch console keymaps start with the layout code: br-abnt2 -> br.
     v=$(sed -nE 's/^[[:space:]]*KEYMAP="?([a-z]{2})(-[a-z0-9]+)*"?[[:space:]]*$/\1/p' /etc/vconsole.conf | head -n 1) || true
-    [[ $v == uk ]] && v=gb
+    # Two keymap prefixes differ from the XKB layout name.
+    case ${v:-} in uk) v=gb ;; sv) v=se ;; esac
     [[ -n ${v:-} ]] && { printf '%s\n' "$v"; return 0; }
   fi
   for dir in "$HOME/.config/hypr" "$HOME/.config/hyprland"; do
