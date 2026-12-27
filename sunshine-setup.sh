@@ -359,7 +359,8 @@ run_action() {
     503|fix-503) fix_503 ;;
     503-reset|reset-503) reset_503 ;;
     keyboard|kb) keyboard_menu ;;
-    keyboard-apply|kb-apply) keyboard_apply_detected ;;
+    # Documented as prompt-free: with no stdin the restart question is declined.
+    keyboard-apply|kb-apply) keyboard_apply_detected </dev/null ;;
     keyboard-locale|kb-locale) set_sunshine_locale "${2:-}" && restart_active_sunshine ;;
     firewall) open_firewall ;;
     service) manage_service "${2:-}" ;;

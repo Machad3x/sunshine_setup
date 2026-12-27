@@ -136,7 +136,7 @@ install_flatpak() {
   done
   if (( ! found )); then
     echo "  ${yellow}Warning:${normal} Sunshine did not create its config within 10 seconds (service may not have started — no graphical session?)."
-    echo "  ${dim}Start Sunshine once ('start --flatpak' or menu option 5) before configuring the virtual monitor.${normal}"
+    echo "  ${dim}Start Sunshine once ('start --flatpak' or menu option 6) before configuring the virtual monitor.${normal}"
   fi
 
   echo

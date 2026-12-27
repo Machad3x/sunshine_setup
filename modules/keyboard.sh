@@ -331,7 +331,7 @@ restart_active_sunshine() {
     return 0
   fi
   if ! ask_yes_no "Restart Sunshine now to apply the changes?"; then
-    echo "  ${dim}Skipped. Restart later from the service menu (option 5).${normal}"
+    echo "  ${dim}Skipped. Restart later from the service menu (option 6).${normal}"
     return 0
   fi
   for u in "${units[@]}"; do
