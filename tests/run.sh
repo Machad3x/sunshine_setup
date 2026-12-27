@@ -243,7 +243,16 @@ if grep -q '^ExecStartPre=' "$DROPIN"; then fail "the drop-in repeats the delay 
 XDG_SESSION_TYPE=tty configure_startup_dropin sunshine.service >/dev/null
 if grep -q '^Environment=' "$DROPIN"; then fail "a non-graphical session was written to the drop-in"; fi
 systemctl() { return 0; }
-fix_503 >/dev/null
+kwin_wayland() { echo 'kwin 6.8.4'; }
+if fix_503 >/dev/null 2>&1; then fail "the Error 503 fix was applied on Plasma 6.8, which ignores it"; fi
+[[ ! -e "$HOME/.config/environment.d/98-sunshine-setup-503.conf" ]] || fail "a refused 503 fix wrote its file"
+kwin_wayland() { echo 'kwin 7.0.1'; }
+if kwin_supports_503_fix; then fail "Plasma 7 was reported as supporting the 503 fix"; fi
+kwin_wayland() { echo 'kwin 5.27.11'; }
+kwin_supports_503_fix || fail "Plasma 5.27 was reported as not supporting the 503 fix"
+kwin_wayland() { echo 'kwin 6.6.3'; }
+fix_503 > "$TEST_HOME/503-risk.log"
+grep -q 'any program can then record the screen' "$TEST_HOME/503-risk.log" || fail "the 503 fix did not explain its risk"
 grep -Fxq 'KWIN_WAYLAND_NO_PERMISSION_CHECKS=1' "$HOME/.config/environment.d/98-sunshine-setup-503.conf" \
   || fail "Error 503 setting was not created"
 printf 'OTHER=1\nKWIN_WAYLAND_NO_PERMISSION_CHECKS=1\nOTHER=2\n' \

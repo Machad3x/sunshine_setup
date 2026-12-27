@@ -13,6 +13,11 @@ ok()  { PASS=$((PASS + 1)); echo "  ok: $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "  FAIL: $1"; }
 fakehome() { mktemp -d "$WORK/home.XXXXXX"; }
 
+# The 503 fix depends on the KWin version; pin one that still supports it.
+KWIN_STUB=$(mktemp -d "$WORK/kwin.XXXXXX")
+printf '#!/bin/sh\necho "kwin 6.6.3"\n' > "$KWIN_STUB/kwin_wayland"; chmod 755 "$KWIN_STUB/kwin_wayland"
+export PATH="$KWIN_STUB:$PATH"
+
 # T1: virtual-monitor menu reports a configured entry.
 H=$(fakehome); mkdir -p "$H/.config/sunshine"
 printf '{"apps":[{"name":"Virtual Monitor"}]}\n' > "$H/.config/sunshine/apps.json"

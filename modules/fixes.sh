@@ -13,11 +13,30 @@ contains_503_setting() {
   return "$rc"
 }
 
+# KWin 6.8 removed KWIN_WAYLAND_NO_PERMISSION_CHECKS. An unknown version
+# counts as supported.
+kwin_supports_503_fix() {
+  local version
+  version=$(kwin_wayland --version 2>/dev/null) || return 0
+  [[ $version =~ ([0-9]+)\.([0-9]+) ]] || return 0
+  (( BASH_REMATCH[1] < 6 || (BASH_REMATCH[1] == 6 && BASH_REMATCH[2] < 8) ))
+}
+
 fix_503() {
+  if ! kwin_supports_503_fix; then
+    echo "${red}This fix has no effect on Plasma 6.8 or newer:${normal} KWin no longer reads KWIN_WAYLAND_NO_PERMISSION_CHECKS." >&2
+    echo "  Restart Sunshine and check its log ('logs' command). KWin denies its screencast" >&2
+    echo "  interface to sandboxed apps, so with the Flatpak try the native package." >&2
+    echo "  If the fix was applied before an upgrade, '503-reset' removes it." >&2
+    return 1
+  fi
   if [[ "${XDG_SESSION_TYPE:-}" != wayland ]] || [[ "${XDG_CURRENT_DESKTOP:-}" != *KDE* ]]; then
     echo "  ${yellow}Warning:${normal} this fix assumes KDE Plasma on Wayland (current session: ${XDG_SESSION_TYPE:-?}, desktop: ${XDG_CURRENT_DESKTOP:-?})."
     ask_yes_no "Continue anyway?" || { echo "  Aborted."; return 0; }
   fi
+  echo "  ${yellow}Security:${normal} this turns off KWin's permission checks for every app in your session:"
+  echo "  any program can then record the screen or send fake input. Recent Sunshine versions"
+  echo "  request their own permission, so update Sunshine first and use '503-reset' if you no longer need this."
   mkdir -p "$HOME/.config/environment.d"
   local conf="$HOME/.config/environment.d/98-sunshine-setup-503.conf"
   local legacy_conf="$HOME/.config/environment.d/98-kwin-no-permission-checks.conf"
