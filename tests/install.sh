@@ -93,7 +93,9 @@ PATH="$TMP/bin:$PATH" repair_native_startup >/dev/null || fail "native repair fa
 [[ ! -e $USER_UNITS/$FLATPAK_UNIT && -f $USER_UNITS/$FLATPAK_UNIT.flatpak ]] \
   || fail "the Flatpak unit still hides the native one"
 called "systemctl --user enable $(native_unit)" || fail "the native unit was not enabled"
+mkdir -p "$USER_UNITS/sunshine.service.d"; touch "$USER_UNITS/sunshine.service.d/00-sunshine-setup.conf"
 repair_flatpak_startup >/dev/null || fail "Flatpak repair failed"
+[[ ! -e $USER_UNITS/sunshine.service.d/00-sunshine-setup.conf ]] || fail "the outdated alias drop-in was kept"
 grep -q 'flatpak run' "$USER_UNITS/$FLATPAK_UNIT" || fail "the Flatpak unit was not put back"
 rm -rf "$TMP/usr-units"; mkdir "$TMP/usr-units"
 PATH="$TMP/bin:$PATH" repair_native_startup >/dev/null || fail "native repair without a packaged unit failed"

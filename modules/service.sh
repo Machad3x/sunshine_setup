@@ -54,6 +54,11 @@ configure_startup_dropin() {
 apply_startup_fix() {
   local unit=$1 other_unit=$2 ok_label=$3
   configure_startup_dropin "$unit" || return 1
+  # Versions up to 3.4.2 could write it under the alias name, which systemd
+  # still merges into the unit.
+  if [[ $unit != sunshine.service ]]; then
+    rm -f -- "$HOME/.config/systemd/user/sunshine.service.d/00-sunshine-setup.conf"
+  fi
   systemctl --user disable --now "$other_unit" 2>/dev/null || true
   systemctl --user daemon-reload
   systemctl --user enable "$unit" 2>/dev/null || true
