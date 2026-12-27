@@ -76,7 +76,7 @@ install_deb() {
     return 1
   fi
 
-  apt_update_once
+  apt_update_once || return 1
   sudo apt-get install -y "$tmp" || {
     echo "${red}apt could not install the package (dependency mismatch?).${normal} Use the Flatpak option instead." >&2
     return 1
@@ -208,11 +208,11 @@ install_native() {
       ;;
     ubuntu)
       # Same URL scheme as Debian 13, with numeric Ubuntu releases as fallbacks.
-      install_deb ubuntu "$(ubuntu_version)" 26.10 26.04 25.10 25.04 24.04 22.04
+      install_deb ubuntu "$(ubuntu_version)" 26.10 26.04 25.10 25.04 24.04 22.04 || return 1
       ;;
     debian)
       # Debian 13 only: upstream .deb is built against trixie's ABI.
-      install_deb debian "$DEBIAN_NATIVE_SUPPORTED_CODENAME" "$DEBIAN_NATIVE_SUPPORTED_CODENAME"
+      install_deb debian "$DEBIAN_NATIVE_SUPPORTED_CODENAME" "$DEBIAN_NATIVE_SUPPORTED_CODENAME" || return 1
       ;;
     *)
       echo "${red}No native installation method is configured for '$DISTRO'.${normal}" >&2

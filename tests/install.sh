@@ -47,3 +47,13 @@ install_flatpak user >"$TMP/out" 2>&1 || fail "menu Flatpak install failed: $(<"
 called "systemctl --user enable $FLATPAK_UNIT" || fail "menu Flatpak install did not enable the service"
 called "systemctl --user restart $FLATPAK_UNIT" || fail "menu Flatpak install did not start the service"
 echo "PASS Flatpak install from the menu configures the service"
+
+# A failed .deb download must not disable a working Flatpak or claim success.
+DISTRO=ubuntu ID=ubuntu VERSION_ID=24.04
+dpkg() { echo amd64; }
+curl() { return 22; }
+: > "$CALLS"
+if install_native >"$TMP/out" 2>&1; then fail "a failed .deb download was reported as success"; fi
+if grep -q 'Native Sunshine installed' "$TMP/out"; then fail "a failed install printed the success message"; fi
+if called "disable --now $FLATPAK_UNIT"; then fail "a failed native install disabled the Flatpak service"; fi
+echo "PASS failed .deb download aborts the native install"
