@@ -215,12 +215,16 @@ echo "PASS apps-less Sunshine config handling"
 TEMP_FILES=()
 XDG_CURRENT_DESKTOP=KDE
 XDG_SESSION_TYPE=wayland
-configure_startup_dropin sunshine.service 5 >/dev/null
 DROPIN="$HOME/.config/systemd/user/sunshine.service.d/00-sunshine-setup.conf"
-grep -q '^ExecStartPre=/bin/sleep 5$' "$DROPIN" || fail "native service delay was not written"
-configure_startup_dropin app-dev.lizardbyte.app.Sunshine.service 0 >/dev/null
-! grep -q '^ExecStartPre=' "$HOME/.config/systemd/user/app-dev.lizardbyte.app.Sunshine.service.d/00-sunshine-setup.conf" \
-  || fail "Flatpak service unexpectedly received a startup delay"
+unset WAYLAND_DISPLAY
+systemctl() { [[ $* != '--user show-environment' ]] || echo 'XDG_CURRENT_DESKTOP=KDE'; }
+configure_startup_dropin sunshine.service >/dev/null
+grep -Fxq 'Environment=XDG_SESSION_TYPE=wayland' "$DROPIN" || fail "a variable the user manager lacks was not written"
+if grep -q 'XDG_CURRENT_DESKTOP' "$DROPIN"; then fail "a variable the user manager already has was duplicated"; fi
+if grep -q '^ExecStartPre=' "$DROPIN"; then fail "the drop-in repeats the delay shipped in the upstream unit"; fi
+XDG_SESSION_TYPE=tty configure_startup_dropin sunshine.service >/dev/null
+if grep -q '^Environment=' "$DROPIN"; then fail "a non-graphical session was written to the drop-in"; fi
+systemctl() { return 0; }
 fix_503 >/dev/null
 grep -Fxq 'KWIN_WAYLAND_NO_PERMISSION_CHECKS=1' "$HOME/.config/environment.d/98-sunshine-setup-503.conf" \
   || fail "Error 503 setting was not created"

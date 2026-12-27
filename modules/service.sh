@@ -22,21 +22,24 @@ print_service_status() {
   return 0
 }
 
+# Session variables are written only when this is a graphical session whose
+# values the systemd user manager does not already have: a fixed copy goes
+# stale, and one taken over SSH would be wrong (XDG_SESSION_TYPE=tty).
 configure_startup_dropin() {
-  local unit=$1 delay=${2:-5} dropin file tmp
+  local unit=$1 dropin file tmp var manager_env
   dropin="$HOME/.config/systemd/user/${unit}.d"
   file="$dropin/00-sunshine-setup.conf"
+  manager_env=$(systemctl --user show-environment 2>/dev/null) || manager_env=""
   mkdir -p "$dropin" || return 1
   tmp=$(mktemp "$dropin/.00-sunshine-setup.XXXXXX") || return 1
   if ! {
     printf '[Unit]\nAfter=graphical-session.target\nWants=graphical-session.target\n\n[Service]\n'
-    if [[ -n $delay && $delay != 0 ]]; then
-      printf 'ExecStartPre=/bin/sleep %s\n' "$delay"
-    fi
-    printf 'Environment=XDG_CURRENT_DESKTOP=%s\n' "${XDG_CURRENT_DESKTOP:-KDE}"
-    printf 'Environment=XDG_SESSION_TYPE=%s\n' "${XDG_SESSION_TYPE:-wayland}"
-    if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
-      printf 'Environment=WAYLAND_DISPLAY=%s\n' "$WAYLAND_DISPLAY"
+    if [[ ${XDG_SESSION_TYPE:-} == wayland || ${XDG_SESSION_TYPE:-} == x11 ]]; then
+      for var in XDG_CURRENT_DESKTOP XDG_SESSION_TYPE WAYLAND_DISPLAY; do
+        if [[ -n ${!var:-} ]] && ! grep -q "^$var=" <<<"$manager_env"; then
+          printf 'Environment=%s=%s\n' "$var" "${!var}"
+        fi
+      done
     fi
   } > "$tmp" || ! mv -f -- "$tmp" "$file"; then
     rm -f -- "$tmp"
@@ -49,8 +52,8 @@ configure_startup_dropin() {
 # Common core of the two repair paths: writes the startup drop-in, disables
 # the other flavor's unit so autostart does not fight, then enables+restarts.
 apply_startup_fix() {
-  local unit=$1 delay=$2 other_unit=$3 ok_label=$4
-  configure_startup_dropin "$unit" "$delay" || return 1
+  local unit=$1 other_unit=$2 ok_label=$3
+  configure_startup_dropin "$unit" || return 1
   systemctl --user disable --now "$other_unit" 2>/dev/null || true
   systemctl --user daemon-reload
   systemctl --user enable "$unit" 2>/dev/null || true
@@ -85,7 +88,7 @@ repair_native_startup() {
   fi
 
   unit=$(native_unit)
-  apply_startup_fix "$unit" 5 "sunshine.service" "Service"
+  apply_startup_fix "$unit" "sunshine.service" "Service"
 }
 
 repair_flatpak_startup() {
@@ -93,7 +96,7 @@ repair_flatpak_startup() {
     echo "${red}Sunshine Flatpak is not installed.${normal}" >&2
     return 1
   fi
-  apply_startup_fix "$FLATPAK_UNIT" 0 "sunshine.service" "Flatpak service"
+  apply_startup_fix "$FLATPAK_UNIT" "sunshine.service" "Flatpak service"
 }
 
 repair_startup() {
