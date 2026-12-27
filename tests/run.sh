@@ -310,6 +310,13 @@ grep -q '^# locale = de' "$KBD_CONF" || fail "commented example was rewritten"
 grep -Fxq 'port = 47989' "$KBD_CONF" || fail "unrelated setting was lost"
 [[ $(read_conf_value "$KBD_CONF" locale) == pt_BR ]] || fail "locale was not read back"
 
+got=$(HOME="$TEST_HOME/flatpak-only"
+  native_installed() { return 1; }
+  set_sunshine_locale pt_BR >/dev/null || exit 1
+  sunshine_conf_paths | while IFS= read -r conf; do [[ ! -f $conf ]] || echo "$conf"; done)
+[[ $got == "$TEST_HOME/flatpak-only/.var/app/$FLATPAK_ID/"* ]] \
+  || fail "a never-started Flatpak got its locale in the wrong file: $got"
+
 mkdir -p "$HOME/.config"
 printf '[General]\nLayoutList=zz\n[Layout]\nUse=true\nLayoutList=br,us\n' > "$HOME/.config/kxkbrc"
 [[ $(kxkb_get LayoutList) == br,us ]] || fail "kxkb_get should read the [Layout] section only"

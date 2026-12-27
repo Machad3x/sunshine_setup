@@ -292,8 +292,8 @@ layout_hint_for_desktop() {
 }
 
 # Writes `locale = <code>` into every sunshine.conf that exists (native and
-# Flatpak). When Sunshine is installed but never started, the native file is
-# created so the setting is already in place on first launch.
+# Flatpak). When Sunshine is installed but never started, the file of the
+# installed flavor is created so the setting is already in place on first launch.
 set_sunshine_locale() {
   local code=${1:-} conf written=0
   if ! is_sunshine_locale "$code"; then
@@ -309,7 +309,7 @@ set_sunshine_locale() {
   done < <(sunshine_conf_paths)
   (( written )) && return 0
   if native_installed || flatpak_installed; then
-    conf="$HOME/.config/sunshine/sunshine.conf"
+    conf=$(sunshine_conf_paths | if native_installed; then head -n 1; else tail -n 1; fi)
     write_conf_value "$conf" locale "$code" || return 1
     echo "  ${green}locale = $code${normal}  ${dim}created in $conf${normal}"
     return 0
