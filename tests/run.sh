@@ -240,7 +240,7 @@ configure_startup_dropin sunshine.service >/dev/null
 grep -Fxq 'Environment=XDG_SESSION_TYPE=wayland' "$DROPIN" || fail "a variable the user manager lacks was not written"
 if grep -q 'XDG_CURRENT_DESKTOP' "$DROPIN"; then fail "a variable the user manager already has was duplicated"; fi
 if grep -q '^ExecStartPre=' "$DROPIN"; then fail "the drop-in repeats the delay shipped in the upstream unit"; fi
-XDG_SESSION_TYPE=tty configure_startup_dropin sunshine.service >/dev/null
+XDG_SESSION_TYPE="tty" configure_startup_dropin sunshine.service >/dev/null
 if grep -q '^Environment=' "$DROPIN"; then fail "a non-graphical session was written to the drop-in"; fi
 systemctl() { return 0; }
 kwin_wayland() { echo 'kwin 6.8.4'; }
