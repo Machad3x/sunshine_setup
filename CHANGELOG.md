@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.5.0] - 2026-12-27
 
 Run `vmon` again to update the installed virtual-monitor hooks.
 
